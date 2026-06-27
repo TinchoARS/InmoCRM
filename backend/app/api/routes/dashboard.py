@@ -1,14 +1,25 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
+from app.api.deps import db_session
+from app.models.client import Client
 from app.schemas.dashboard import DashboardSnapshot, DashboardSummary
 
 router = APIRouter()
 
 
 @router.get("", response_model=DashboardSnapshot)
-def dashboard() -> DashboardSnapshot:
+def dashboard(db: Session = Depends(db_session)) -> DashboardSnapshot:
+    client_count = db.scalar(select(func.count()).select_from(Client)) or 0
+
     return DashboardSnapshot(
-        summary=DashboardSummary(clients=12, properties=8, requests=5, agenda=3),
+        summary=DashboardSummary(
+            clients=client_count,
+            properties=0,
+            requests=0,
+            agenda=0,
+        ),
         agenda=[
             {
                 "title": "Llamada de seguimiento",

@@ -1,23 +1,26 @@
 # CRM Inmobiliario
 
-Semana 1 del proyecto:
+CRM operativo para Zorba Bienes Raíces.
 
-- Infraestructura base
-- Autenticacion
-- Dashboard basico
-- Docker
-- PostgreSQL
-- FastAPI
-- Next.js + TypeScript
-- Tailwind + shadcn/ui
+## Stack
 
-## Estado actual
+- Frontend: Next.js + TypeScript + Tailwind + shadcn/ui
+- Backend: FastAPI + SQLAlchemy 2 + Alembic
+- Base de datos: PostgreSQL
+- Auth: Auth.js
+- Contenedores: Docker Compose
 
-La base del monorepo ya esta preparada. Falta instalar dependencias y levantar los servicios.
+## Estado del proyecto
+
+| Semana | Objetivo | Estado |
+| ------ | -------- | ------ |
+| 1 | Infraestructura, autenticación y dashboard básico | Listo |
+| 2 | CRUD de clientes con búsqueda y filtros | Listo |
+| 3 | CRUD de propiedades y carga de imágenes | Pendiente |
 
 ## Estructura
 
-- `frontend/`: app Next.js con Auth.js y dashboard
+- `frontend/`: app Next.js con Auth.js, dashboard y módulo de clientes
 - `backend/`: API FastAPI con SQLAlchemy 2 y Alembic
 - `docker-compose.yml`: PostgreSQL + frontend + backend
 
@@ -30,9 +33,24 @@ Copiar `.env.example` a `.env` y ajustar secretos.
 1. Instalar dependencias del frontend.
 2. Crear entorno virtual e instalar dependencias del backend.
 3. Levantar PostgreSQL con Docker.
-4. Ejecutar migraciones.
+4. Ejecutar migraciones: `alembic upgrade head`
 5. Correr frontend y backend.
 
-## Nota
+## Semana 2 - Clientes
 
-No se configuraron aun los CRUD de clientes y propiedades. Eso entra en la semana 2 y 3.
+Endpoints disponibles en `/api/clients`:
+
+- `GET /api/clients` con filtros `q`, `status`, `client_type`, `source`, `page`
+- `POST /api/clients`
+- `GET /api/clients/{id}`
+- `PATCH /api/clients/{id}`
+- `DELETE /api/clients/{id}`
+
+Panel frontend en `/dashboard/clientes`.
+
+## Tests backend
+
+```bash
+cd backend
+pytest
+```
