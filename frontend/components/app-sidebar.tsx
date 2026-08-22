@@ -7,18 +7,16 @@ import { cn } from "@/lib/utils";
 const NAV_ITEMS = [
   { label: "Dashboard", href: "/dashboard" },
   { label: "Clientes", href: "/dashboard/clientes" },
-  { label: "Propiedades", href: "/dashboard", disabled: true },
+  { label: "Propiedades", href: "/dashboard/propiedades" },
   { label: "Solicitudes", href: "/dashboard", disabled: true },
   { label: "Agenda", href: "/dashboard", disabled: true }
 ] as const;
 
-export function AppSidebar({ sessionName }: { sessionName: string }) {
+export function AppSidebar() {
   const pathname = usePathname();
 
   return (
-    <aside className="border-r border-white/10 bg-black/25 px-5 py-6 backdrop-blur">
-      <img src="/assets/logo-zorba-white.png" alt="Zorba Bienes Raices" className="mb-8 w-56" />
-
+    <aside className="border-r border-white/10 bg-black/25 px-5 py-6 backdrop-blur max-lg:border-b max-lg:border-r-0">
       <nav className="grid gap-2 text-sm text-stone-300">
         {NAV_ITEMS.map((item) => {
           const isActive = pathname === item.href && !("disabled" in item && item.disabled);
@@ -48,12 +46,6 @@ export function AppSidebar({ sessionName }: { sessionName: string }) {
           );
         })}
       </nav>
-
-      <div className="mt-8 rounded-3xl border border-white/10 bg-white/5 p-5">
-        <p className="text-xs uppercase tracking-[0.28em] text-stone-400">Sesión</p>
-        <p className="mt-2 text-lg font-medium">{sessionName}</p>
-        <p className="mt-1 text-sm text-stone-400">Acceso administrativo activo</p>
-      </div>
     </aside>
   );
 }

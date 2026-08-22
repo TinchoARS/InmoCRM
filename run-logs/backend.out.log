@@ -1,0 +1,39 @@
+INFO:     127.0.0.1:50992 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50999 - "POST /api/auth/login HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51030 - "POST /api/auth/login HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51030 - "GET /api/dashboard HTTP/1.1" 500 Internal Server Error
+INFO:     127.0.0.1:51045 - "GET /api/clients?page=1 HTTP/1.1" 500 Internal Server Error
+INFO:     127.0.0.1:51046 - "GET /api/clients?page=1 HTTP/1.1" 500 Internal Server Error
+INFO:     127.0.0.1:51047 - "GET /api/clients?q=da&page=1 HTTP/1.1" 500 Internal Server Error
+INFO:     127.0.0.1:51050 - "GET /api/clients?q=d&page=1 HTTP/1.1" 500 Internal Server Error
+INFO:     127.0.0.1:51052 - "GET /api/clients?page=1 HTTP/1.1" 500 Internal Server Error
+INFO:     127.0.0.1:51058 - "GET /api/dashboard HTTP/1.1" 500 Internal Server Error
+INFO:     127.0.0.1:51053 - "GET /api/clients?page=1 HTTP/1.1" 500 Internal Server Error
+INFO:     127.0.0.1:51062 - "GET /api/clients?page=1 HTTP/1.1" 500 Internal Server Error
+INFO:     127.0.0.1:51065 - "GET /api/dashboard HTTP/1.1" 500 Internal Server Error
+INFO:     127.0.0.1:51375 - "GET /api/dashboard HTTP/1.1" 500 Internal Server Error
+INFO:     127.0.0.1:51382 - "GET /api/dashboard HTTP/1.1" 500 Internal Server Error
+INFO:     127.0.0.1:51392 - "GET /api/dashboard HTTP/1.1" 500 Internal Server Error
+INFO:     127.0.0.1:51398 - "GET /api/dashboard HTTP/1.1" 500 Internal Server Error
+INFO:     127.0.0.1:51499 - "GET /api/clients?page=1 HTTP/1.1" 500 Internal Server Error
+INFO:     127.0.0.1:51498 - "GET /api/clients?page=1 HTTP/1.1" 500 Internal Server Error
+INFO:     127.0.0.1:51502 - "GET /api/dashboard HTTP/1.1" 500 Internal Server Error
+INFO:     127.0.0.1:51517 - "GET /api/dashboard HTTP/1.1" 500 Internal Server Error
+INFO:     127.0.0.1:51522 - "GET /api/dashboard HTTP/1.1" 500 Internal Server Error
+INFO:     127.0.0.1:51545 - "GET /api/dashboard HTTP/1.1" 500 Internal Server Error
+INFO:     127.0.0.1:51551 - "GET /api/dashboard HTTP/1.1" 500 Internal Server Error
+INFO:     127.0.0.1:51557 - "GET /api/dashboard HTTP/1.1" 500 Internal Server Error
+INFO:     127.0.0.1:51559 - "GET /api/dashboard HTTP/1.1" 500 Internal Server Error
+INFO:     127.0.0.1:51561 - "GET /api/dashboard HTTP/1.1" 500 Internal Server Error
+INFO:     127.0.0.1:51563 - "GET /api/dashboard HTTP/1.1" 500 Internal Server Error
+INFO:     127.0.0.1:51565 - "GET /api/dashboard HTTP/1.1" 500 Internal Server Error
+INFO:     127.0.0.1:51567 - "GET /api/dashboard HTTP/1.1" 500 Internal Server Error
+INFO:     127.0.0.1:51581 - "GET /api/dashboard HTTP/1.1" 500 Internal Server Error
+INFO:     127.0.0.1:51583 - "GET /api/dashboard HTTP/1.1" 500 Internal Server Error
+INFO:     127.0.0.1:51585 - "GET /api/dashboard HTTP/1.1" 500 Internal Server Error
+INFO:     127.0.0.1:51588 - "GET /api/dashboard HTTP/1.1" 500 Internal Server Error
+INFO:     127.0.0.1:51590 - "GET /api/dashboard HTTP/1.1" 500 Internal Server Error
+INFO:     127.0.0.1:51617 - "GET /api/clients?page=1 HTTP/1.1" 500 Internal Server Error
+INFO:     127.0.0.1:51616 - "GET /api/clients?page=1 HTTP/1.1" 500 Internal Server Error
+INFO:     127.0.0.1:51618 - "GET /api/properties?page=1 HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:51618 - "GET /api/properties?page=1 HTTP/1.1" 404 Not Found

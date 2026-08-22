@@ -1,0 +1,81 @@
+   ▲ Next.js 15.5.19
+   - Local:        http://localhost:3000
+   - Network:      http://0.0.0.0:3000
+   - Environments: .env.local
+
+ ✓ Starting...
+ ✓ Ready in 8.6s
+ ○ Compiling / ...
+ ✓ Compiled / in 7.9s (670 modules)
+ ✓ Compiled in 328ms (443 modules)
+ GET / 307 in 8922ms
+ ✓ Compiled /login in 258ms (687 modules)
+ GET /login 200 in 481ms
+ GET /login 200 in 37ms
+ GET / 307 in 99ms
+ GET /login 200 in 44ms
+ ✓ Compiled /api/auth/[...nextauth] in 256ms (678 modules)
+ GET /api/auth/providers 200 in 980ms
+ GET /api/auth/csrf 200 in 16ms
+ POST /api/auth/callback/credentials? 200 in 66ms
+ ○ Compiling /dashboard ...
+ ✓ Compiled /dashboard in 661ms (766 modules)
+ GET /dashboard 200 in 966ms
+ ○ Compiling /dashboard/clientes ...
+ ✓ Compiled /dashboard/clientes in 820ms (810 modules)
+ GET /dashboard/clientes 200 in 908ms
+ GET /dashboard/clientes 200 in 26ms
+ GET /dashboard 200 in 52ms
+ GET /dashboard/clientes 200 in 23ms
+ GET /dashboard 200 in 37ms
+ ✓ Compiled in 351ms (818 modules)
+ GET /dashboard 200 in 179ms
+ ✓ Compiled in 241ms (818 modules)
+ GET /dashboard 200 in 88ms
+ ✓ Compiled in 240ms (816 modules)
+ GET /dashboard 200 in 96ms
+ GET /dashboard 307 in 140ms
+ GET /login 200 in 51ms
+ ○ Compiling /_error ...
+ ✓ Compiled /_error in 1522ms (1163 modules)
+ ✓ Compiled in 70ms (408 modules)
+ GET /dashboard/clientes 500 in 2078ms
+ GET /dashboard/clientes 200 in 109ms
+ GET /dashboard/clientes 200 in 21ms
+ GET /dashboard/clientes 200 in 21ms
+ GET /dashboard/clientes 200 in 22ms
+ GET /dashboard/clientes 200 in 30ms
+ GET /dashboard 200 in 42ms
+ ✓ Compiled in 378ms (1066 modules)
+ GET /dashboard 200 in 203ms
+ ✓ Compiled in 264ms (1067 modules)
+ GET /dashboard 200 in 88ms
+ ✓ Compiled in 477ms (1067 modules)
+ GET /dashboard 200 in 169ms
+ ✓ Compiled in 258ms (1067 modules)
+ GET /dashboard 200 in 87ms
+ ✓ Compiled in 99ms (421 modules)
+ GET /dashboard 200 in 46ms
+ ✓ Compiled in 96ms (421 modules)
+ ✓ Compiled in 131ms (421 modules)
+ GET /dashboard 200 in 152ms
+ GET /dashboard 200 in 165ms
+ ✓ Compiled in 134ms (421 modules)
+ GET /dashboard 200 in 49ms
+ GET /dashboard 200 in 90ms
+ ✓ Compiled in 360ms (1053 modules)
+ GET /dashboard 200 in 92ms
+ ✓ Compiled in 156ms (421 modules)
+ ✓ Compiled in 109ms (421 modules)
+ ✓ Compiled in 117ms (421 modules)
+ GET /dashboard 200 in 95ms
+ GET /dashboard 200 in 49ms
+ GET /dashboard 200 in 46ms
+ ✓ Compiled in 128ms (421 modules)
+ ✓ Compiled in 125ms (421 modules)
+ GET /dashboard 200 in 139ms
+ GET /dashboard 200 in 48ms
+ GET /dashboard/clientes 200 in 31ms
+ ○ Compiling /dashboard/propiedades ...
+ ✓ Compiled /dashboard/propiedades in 580ms (1075 modules)
+ GET /dashboard/propiedades 200 in 709ms
