@@ -1,16 +1,19 @@
 from datetime import datetime
+from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, Float, Integer, String, Text, func
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text, func
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+
+if TYPE_CHECKING:
+    from app.models.user import User
 
 
 class Property(Base):
     __tablename__ = "properties"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
-    title: Mapped[str] = mapped_column(String(160), nullable=False, index=True)
     address: Mapped[str] = mapped_column(String(180), nullable=False, index=True)
     city: Mapped[str] = mapped_column(String(80), nullable=False, default="Buenos Aires", index=True)
     operation_type: Mapped[str] = mapped_column(String(30), nullable=False, index=True)
@@ -22,10 +25,49 @@ class Property(Base):
     bathrooms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     area_m2: Mapped[float | None] = mapped_column(Float, nullable=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
-    cover_image_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # Quién cargó la propiedad. Si se borra el usuario queda en null (la propiedad no se pierde).
+    created_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
+
+    created_by: Mapped["User | None"] = relationship(lazy="joined")
+
+    # La portada es la imagen con menor `position`.
+    images: Mapped[list["PropertyImage"]] = relationship(
+        back_populates="property",
+        order_by="PropertyImage.position",
+        cascade="all, delete-orphan",
+        lazy="selectin",
+    )
+
+
+class PropertyImage(Base):
+    __tablename__ = "property_images"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    property_id: Mapped[int] = mapped_column(
+        ForeignKey("properties.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Claves en el storage (disco local o bucket R2), no URLs: la URL se arma al responder.
+    original_key: Mapped[str] = mapped_column(String(300), nullable=False)
+    large_key: Mapped[str] = mapped_column(String(300), nullable=False)
+    thumb_key: Mapped[str] = mapped_column(String(300), nullable=False)
+    content_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    width: Mapped[int] = mapped_column(Integer, nullable=False)
+    height: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    property: Mapped[Property] = relationship(back_populates="images")
+
+    def storage_keys(self) -> list[str]:
+        return [self.original_key, self.large_key, self.thumb_key]

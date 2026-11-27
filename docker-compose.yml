@@ -1,16 +1,19 @@
+# Entorno completo en contenedores (no se usa en la PC de desarrollo; sirve de referencia
+# para el despliegue). Copiar .env.example a .env antes de levantarlo.
 services:
   db:
-    image: postgres:16-alpine
+    image: postgres:18-alpine
     environment:
-      POSTGRES_USER: crm
-      POSTGRES_PASSWORD: crm_password
-      POSTGRES_DB: crm_inmobiliaria
+      POSTGRES_USER: ${POSTGRES_USER:-crm}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-crm_password}
+      POSTGRES_DB: ${POSTGRES_DB:-crm_inmobiliaria}
     ports:
       - "5432:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      # Postgres 18 guarda los datos en /var/lib/postgresql/18/docker.
+      - postgres_data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U crm -d crm_inmobiliaria"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-crm} -d ${POSTGRES_DB:-crm_inmobiliaria}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -21,10 +24,13 @@ services:
     env_file:
       - ./.env
     environment:
-      DATABASE_URL: postgresql+psycopg://crm:crm_password@db:5432/crm_inmobiliaria
-      CORS_ORIGINS: http://localhost:3000
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-crm}:${POSTGRES_PASSWORD:-crm_password}@db:5432/${POSTGRES_DB:-crm_inmobiliaria}
+      CORS_ORIGINS: '["http://localhost:3000"]'
+      MEDIA_BASE_URL: ${MEDIA_BASE_URL:-/media}
     ports:
       - "8000:8000"
+    volumes:
+      - backend_uploads:/app/uploads
     depends_on:
       db:
         condition: service_healthy
@@ -35,7 +41,7 @@ services:
     env_file:
       - ./.env
     environment:
-      NEXTAUTH_URL: http://localhost:3000
+      AUTH_URL: http://localhost:3000
       API_URL: http://backend:8000
     ports:
       - "3000:3000"
@@ -44,3 +50,4 @@ services:
 
 volumes:
   postgres_data:
+  backend_uploads:

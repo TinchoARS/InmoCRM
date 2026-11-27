@@ -1,6 +1,12 @@
-import type { Property, PropertyFilters, PropertyFormData, PropertyListResponse } from "@/types/property";
-
-export const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? process.env.API_URL ?? "http://localhost:8000";
+import { apiRequest, uploadWithProgress } from "@/lib/http";
+import type {
+  PropertyDetail,
+  PropertyFilters,
+  PropertyFormData,
+  PropertyImage,
+  PropertyListResponse,
+  PropertyPayload
+} from "@/types/property";
 
 function buildQuery(filters: Partial<PropertyFilters>) {
   const params = new URLSearchParams();
@@ -9,94 +15,113 @@ function buildQuery(filters: Partial<PropertyFilters>) {
   if (filters.status) params.set("status", filters.status);
   if (filters.operation_type) params.set("operation_type", filters.operation_type);
   if (filters.property_type) params.set("property_type", filters.property_type);
+  for (const key of ["bedrooms_min", "bathrooms_min", "area_min", "area_max", "created_by"] as const) {
+    const value = filters[key]?.trim().replace(",", ".");
+    if (value && Number.isFinite(Number(value))) params.set(key, value);
+  }
   if (filters.page) params.set("page", String(filters.page));
 
   const query = params.toString();
   return query ? `?${query}` : "";
 }
 
-function appendIfPresent(formData: FormData, key: string, value: string) {
-  const trimmed = value.trim();
-  if (trimmed) {
-    formData.append(key, trimmed);
-  }
+function toNumber(value: string): number | null {
+  const normalized = value.trim().replace(",", ".");
+  if (!normalized) return null;
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
-function toFormData(data: PropertyFormData) {
+function toInteger(value: string): number | null {
+  const parsed = toNumber(value);
+  return parsed === null ? null : Math.trunc(parsed);
+}
+
+/** Convierte el estado del formulario al body JSON que espera la API. */
+export function toPropertyPayload(data: PropertyFormData): PropertyPayload {
+  return {
+    address: data.address.trim(),
+    city: data.city.trim() || "Buenos Aires",
+    operation_type: data.operation_type,
+    property_type: data.property_type,
+    status: data.status,
+    price: toNumber(data.price),
+    currency: data.currency,
+    bedrooms: toInteger(data.bedrooms),
+    bathrooms: toInteger(data.bathrooms),
+    area_m2: toNumber(data.area_m2),
+    description: data.description.trim() || null
+  };
+}
+
+// --- Propiedades -------------------------------------------------------------
+
+export function fetchProperties(filters: Partial<PropertyFilters> = {}): Promise<PropertyListResponse> {
+  return apiRequest(`/properties${buildQuery(filters)}`, {}, "No se pudieron cargar las propiedades");
+}
+
+export function fetchProperty(id: number): Promise<PropertyDetail> {
+  return apiRequest(`/properties/${id}`, {}, "No se pudo cargar la propiedad");
+}
+
+export function createProperty(data: PropertyFormData): Promise<PropertyDetail> {
+  return apiRequest(
+    "/properties",
+    { method: "POST", json: toPropertyPayload(data) },
+    "No se pudo crear la propiedad"
+  );
+}
+
+export function updateProperty(id: number, data: PropertyFormData): Promise<PropertyDetail> {
+  return apiRequest(
+    `/properties/${id}`,
+    { method: "PATCH", json: toPropertyPayload(data) },
+    "No se pudo actualizar la propiedad"
+  );
+}
+
+/** Solo admin (un empleado recibe 403). */
+export function deleteProperty(id: number): Promise<void> {
+  return apiRequest(`/properties/${id}`, { method: "DELETE" }, "No se pudo eliminar la propiedad");
+}
+
+// --- Galería ------------------------------------------------------------------
+
+/**
+ * Sube una o más fotos (máx. 20 por vez, 25 MB cada una). Si una falla no se guarda ninguna.
+ * Devuelve la galería completa ordenada.
+ */
+export function uploadPropertyImages(
+  propertyId: number,
+  files: File[],
+  onProgress?: (fraction: number) => void
+) {
   const formData = new FormData();
-
-  formData.append("title", data.title.trim());
-  formData.append("address", data.address.trim());
-  formData.append("city", data.city.trim() || "Buenos Aires");
-  formData.append("operation_type", data.operation_type);
-  formData.append("property_type", data.property_type);
-  formData.append("status", data.status);
-  formData.append("currency", data.currency);
-  appendIfPresent(formData, "price", data.price);
-  appendIfPresent(formData, "bedrooms", data.bedrooms);
-  appendIfPresent(formData, "bathrooms", data.bathrooms);
-  appendIfPresent(formData, "area_m2", data.area_m2);
-  appendIfPresent(formData, "description", data.description);
-
-  if (data.cover_image) {
-    formData.append("cover_image", data.cover_image);
-  }
-
-  return formData;
+  for (const file of files) formData.append("files", file, file.name);
+  return uploadWithProgress<PropertyImage[]>(`/properties/${propertyId}/images`, formData, onProgress);
 }
 
-export function propertyImageUrl(path: string | null) {
-  if (!path) {
-    return null;
-  }
-
-  return path.startsWith("http") ? path : `${apiUrl}${path}`;
+/** Recibe todos los ids en el nuevo orden; el primero queda como portada. */
+export function reorderPropertyImages(propertyId: number, imageIds: number[]): Promise<PropertyImage[]> {
+  return apiRequest(
+    `/properties/${propertyId}/images/order`,
+    { method: "PUT", json: { image_ids: imageIds } },
+    "No se pudo guardar el orden"
+  );
 }
 
-export async function fetchProperties(filters: Partial<PropertyFilters> = {}): Promise<PropertyListResponse> {
-  const response = await fetch(`${apiUrl}/api/properties${buildQuery(filters)}`, {
-    cache: "no-store"
-  });
-
-  if (!response.ok) {
-    throw new Error("No se pudieron cargar las propiedades");
-  }
-
-  return response.json();
+export function setPropertyCover(propertyId: number, imageId: number): Promise<PropertyImage[]> {
+  return apiRequest(
+    `/properties/${propertyId}/images/${imageId}/cover`,
+    { method: "POST" },
+    "No se pudo cambiar la portada"
+  );
 }
 
-export async function createProperty(data: PropertyFormData): Promise<Property> {
-  const response = await fetch(`${apiUrl}/api/properties`, {
-    method: "POST",
-    body: toFormData(data)
-  });
-
-  if (!response.ok) {
-    throw new Error("No se pudo crear la propiedad");
-  }
-
-  return response.json();
-}
-
-export async function updateProperty(id: number, data: PropertyFormData): Promise<Property> {
-  const response = await fetch(`${apiUrl}/api/properties/${id}`, {
-    method: "PATCH",
-    body: toFormData(data)
-  });
-
-  if (!response.ok) {
-    throw new Error("No se pudo actualizar la propiedad");
-  }
-
-  return response.json();
-}
-
-export async function deleteProperty(id: number): Promise<void> {
-  const response = await fetch(`${apiUrl}/api/properties/${id}`, {
-    method: "DELETE"
-  });
-
-  if (!response.ok) {
-    throw new Error("No se pudo eliminar la propiedad");
-  }
+export function deletePropertyImage(propertyId: number, imageId: number): Promise<void> {
+  return apiRequest(
+    `/properties/${propertyId}/images/${imageId}`,
+    { method: "DELETE" },
+    "No se pudo borrar la foto"
+  );
 }

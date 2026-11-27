@@ -1,285 +1,145 @@
 "use client";
 
-import type { FormEvent } from "react";
-import { useEffect, useState } from "react";
-import { ImagePlus, X } from "lucide-react";
+import { useRef, useState, type FormEvent } from "react";
+import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import type { Property, PropertyFormData } from "@/types/property";
+import { PropertyDialog } from "./property-dialog";
+import { ApiError } from "@/lib/http";
+import { createProperty, updateProperty } from "@/lib/properties-api";
 import {
-  EMPTY_PROPERTY_FORM,
-  PROPERTY_CURRENCY_LABELS,
-  PROPERTY_OPERATION_LABELS,
-  PROPERTY_STATUS_LABELS,
-  PROPERTY_TYPE_LABELS
+  EMPTY_PROPERTY_FORM, PROPERTY_CURRENCY_LABELS, PROPERTY_OPERATION_LABELS,
+  PROPERTY_STATUS_LABELS, PROPERTY_TYPE_LABELS, STATUS_BY_OPERATION,
+  type PropertyDetail, type PropertyFormData, type PropertyOperationType
 } from "@/types/property";
 
-type PropertyFormDialogProps = {
-  open: boolean;
-  title: string;
-  initialData?: Property | null;
-  loading?: boolean;
-  onClose: () => void;
-  onSubmit: (data: PropertyFormData) => Promise<void>;
-};
-
-function propertyToForm(property: Property): PropertyFormData {
+function propertyToForm(property: PropertyDetail): PropertyFormData {
   return {
-    title: property.title,
     address: property.address,
     city: property.city,
     operation_type: property.operation_type,
     property_type: property.property_type,
-    status: property.status,
+    status: STATUS_BY_OPERATION[property.operation_type].includes(property.status) ? property.status : "disponible",
     price: property.price?.toString() ?? "",
     currency: property.currency,
     bedrooms: property.bedrooms?.toString() ?? "",
     bathrooms: property.bathrooms?.toString() ?? "",
     area_m2: property.area_m2?.toString() ?? "",
-    description: property.description ?? "",
-    cover_image: null
+    description: property.description ?? ""
   };
 }
 
-export function PropertyFormDialog({
-  open,
-  title,
-  initialData,
-  loading = false,
-  onClose,
-  onSubmit
-}: PropertyFormDialogProps) {
-  const [form, setForm] = useState<PropertyFormData>(EMPTY_PROPERTY_FORM);
-  const [error, setError] = useState<string | null>(null);
+type Field = {
+  name: keyof PropertyFormData;
+  label: string;
+  options?: Record<string, string>;
+  step?: number | "any";
+  required?: boolean;
+  wide?: boolean;
+};
 
-  useEffect(() => {
-    if (open) {
-      setForm(initialData ? propertyToForm(initialData) : EMPTY_PROPERTY_FORM);
-      setError(null);
-    }
-  }, [open, initialData]);
+const fields: Field[] = [
+  { name: "operation_type", label: "Operación", options: PROPERTY_OPERATION_LABELS },
+  { name: "status", label: "Estado", options: PROPERTY_STATUS_LABELS },
+  { name: "address", label: "Dirección", required: true },
+  { name: "city", label: "Ciudad", required: true },
+  { name: "property_type", label: "Tipo de propiedad", options: PROPERTY_TYPE_LABELS },
+  { name: "currency", label: "Moneda", options: PROPERTY_CURRENCY_LABELS },
+  { name: "price", label: "Precio", step: "any" },
+  { name: "area_m2", label: "Superficie (m²)", step: "any" },
+  { name: "bedrooms", label: "Dormitorios", step: 1 },
+  { name: "bathrooms", label: "Baños", step: 1 },
+  { name: "description", label: "Descripción", wide: true }
+];
 
-  if (!open) {
-    return null;
-  }
+export function PropertyFormDialog({ property, onClose, onSaved }: {
+  property?: PropertyDetail;
+  onClose: () => void;
+  onSaved: (property: PropertyDetail) => void;
+}) {
+  const [form, setForm] = useState(() => property ? propertyToForm(property) : EMPTY_PROPERTY_FORM);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const scrollArea = useRef<HTMLFieldSetElement>(null);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
-
+    if (saving) return;
+    setSaving(true);
+    setErrors({});
+    setMessage("");
     try {
-      await onSubmit(form);
-      onClose();
-    } catch {
-      setError("No se pudo guardar la propiedad. Revisá los datos e intentá de nuevo.");
+      const saved = property ? await updateProperty(property.id, form) : await createProperty(form);
+      onSaved(saved);
+    } catch (error) {
+      setMessage(error instanceof ApiError ? error.message : "No se pudo guardar. Revisá la conexión e intentá de nuevo.");
+      if (error instanceof ApiError) setErrors(error.fieldErrors);
+      scrollArea.current?.scrollTo({ top: 0 });
+    } finally {
+      setSaving(false);
     }
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/70 px-4 py-8 backdrop-blur-sm">
-      <div className="w-full max-w-4xl rounded-[28px] border border-white/10 bg-[#10151b] p-6 shadow-soft">
-        <div className="mb-6 flex items-center justify-between gap-4">
-          <div>
-            <p className="text-xs uppercase tracking-[0.28em] text-stone-400">Propiedad</p>
-            <h2 className="mt-1 text-2xl font-semibold">{title}</h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-full border border-white/10 p-2 text-stone-400 transition hover:bg-white/5 hover:text-white"
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        <form className="grid gap-4 md:grid-cols-3" onSubmit={handleSubmit}>
-          <label className="grid gap-2 text-sm text-stone-300 md:col-span-2">
-            Título
-            <Input
-              value={form.title}
-              onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))}
-              required
-            />
-          </label>
-
-          <label className="grid gap-2 text-sm text-stone-300">
-            Operación
-            <Select
-              value={form.operation_type}
-              onChange={(event) =>
-                setForm((current) => ({
-                  ...current,
-                  operation_type: event.target.value as PropertyFormData["operation_type"]
-                }))
-              }
-            >
-              {Object.entries(PROPERTY_OPERATION_LABELS).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </Select>
-          </label>
-
-          <label className="grid gap-2 text-sm text-stone-300 md:col-span-2">
-            Dirección
-            <Input
-              value={form.address}
-              onChange={(event) => setForm((current) => ({ ...current, address: event.target.value }))}
-              required
-            />
-          </label>
-
-          <label className="grid gap-2 text-sm text-stone-300">
-            Ciudad
-            <Input
-              value={form.city}
-              onChange={(event) => setForm((current) => ({ ...current, city: event.target.value }))}
-              required
-            />
-          </label>
-
-          <label className="grid gap-2 text-sm text-stone-300">
-            Tipo
-            <Select
-              value={form.property_type}
-              onChange={(event) =>
-                setForm((current) => ({
-                  ...current,
-                  property_type: event.target.value as PropertyFormData["property_type"]
-                }))
-              }
-            >
-              {Object.entries(PROPERTY_TYPE_LABELS).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </Select>
-          </label>
-
-          <label className="grid gap-2 text-sm text-stone-300">
-            Estado
-            <Select
-              value={form.status}
-              onChange={(event) =>
-                setForm((current) => ({
-                  ...current,
-                  status: event.target.value as PropertyFormData["status"]
-                }))
-              }
-            >
-              {Object.entries(PROPERTY_STATUS_LABELS).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </Select>
-          </label>
-
-          <label className="grid gap-2 text-sm text-stone-300">
-            Moneda
-            <Select
-              value={form.currency}
-              onChange={(event) =>
-                setForm((current) => ({
-                  ...current,
-                  currency: event.target.value as PropertyFormData["currency"]
-                }))
-              }
-            >
-              {Object.entries(PROPERTY_CURRENCY_LABELS).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </Select>
-          </label>
-
-          <label className="grid gap-2 text-sm text-stone-300">
-            Precio
-            <Input
-              type="number"
-              min="0"
-              value={form.price}
-              onChange={(event) => setForm((current) => ({ ...current, price: event.target.value }))}
-            />
-          </label>
-
-          <label className="grid gap-2 text-sm text-stone-300">
-            Dormitorios
-            <Input
-              type="number"
-              min="0"
-              value={form.bedrooms}
-              onChange={(event) => setForm((current) => ({ ...current, bedrooms: event.target.value }))}
-            />
-          </label>
-
-          <label className="grid gap-2 text-sm text-stone-300">
-            Baños
-            <Input
-              type="number"
-              min="0"
-              value={form.bathrooms}
-              onChange={(event) => setForm((current) => ({ ...current, bathrooms: event.target.value }))}
-            />
-          </label>
-
-          <label className="grid gap-2 text-sm text-stone-300">
-            Superficie m2
-            <Input
-              type="number"
-              min="0"
-              value={form.area_m2}
-              onChange={(event) => setForm((current) => ({ ...current, area_m2: event.target.value }))}
-            />
-          </label>
-
-          <label className="grid gap-2 text-sm text-stone-300 md:col-span-3">
-            Imagen principal
-            <span className="flex min-h-16 cursor-pointer items-center gap-3 rounded-2xl border border-dashed border-white/15 bg-black/20 px-4 py-3 transition hover:border-white/30">
-              <ImagePlus size={18} className="text-stone-400" />
-              <span className="text-sm text-stone-400">
-                {form.cover_image ? form.cover_image.name : "Seleccionar JPG, PNG o WEBP"}
-              </span>
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                className="sr-only"
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    cover_image: event.target.files?.[0] ?? null
-                  }))
+    <PropertyDialog titleId="property-form-title" onClose={() => { if (!saving) onClose(); }}
+      className="h-dvh max-h-dvh w-full max-w-none sm:h-auto sm:max-h-[90dvh] sm:max-w-2xl sm:rounded-3xl sm:border sm:border-white/10">
+      <form onSubmit={submit} className="flex h-full max-h-[inherit] flex-col">
+        <header className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-3">
+          <h2 id="property-form-title" className="text-xl font-semibold">{property ? "Editar propiedad" : "Nueva propiedad"}</h2>
+          <Button type="button" variant="ghost" aria-label="Cerrar" className="size-11 p-0" disabled={saving} onClick={onClose}><X size={20} /></Button>
+        </header>
+        <fieldset ref={scrollArea} disabled={saving} className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-5 sm:flex-auto">
+          {message && <p role="alert" className="mb-4 rounded-xl bg-red-400/10 p-3 text-sm text-red-200">{message}</p>}
+          <div className="grid gap-4 sm:grid-cols-2">
+            {fields.map(({ name, label, options, step, wide, required }) => {
+              const selectOptions = name === "status"
+                ? STATUS_BY_OPERATION[form.operation_type].map(status => [status, PROPERTY_STATUS_LABELS[status]])
+                : options && Object.entries(options);
+              const props = {
+                id: `property-${name}`, name, value: form[name], required,
+                "aria-invalid": Boolean(errors[name]),
+                "aria-describedby": errors[name] ? `error-${name}` : undefined,
+                className: "min-w-0 text-base aria-[invalid=true]:border-red-400",
+                onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
+                  const value = event.target.value;
+                  if (name === "operation_type") {
+                    const operation = value as PropertyOperationType;
+                    setForm(current => ({
+                      ...current,
+                      operation_type: operation,
+                      status: STATUS_BY_OPERATION[operation].includes(current.status) ? current.status : "disponible"
+                    }));
+                    setErrors(current => ({ ...current, operation_type: "", status: "" }));
+                  } else {
+                    setForm(current => ({ ...current, [name]: value }));
+                    if (errors[name]) setErrors(current => ({ ...current, [name]: "" }));
+                  }
                 }
-              />
-            </span>
-          </label>
-
-          <label className="grid gap-2 text-sm text-stone-300 md:col-span-3">
-            Descripción
-            <textarea
-              value={form.description}
-              onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))}
-              rows={4}
-              className="w-full rounded-2xl border border-white/10 bg-black/30 px-4 py-3 text-sm text-white outline-none transition placeholder:text-stone-500 focus:border-white/25"
-            />
-          </label>
-
-          {error ? <p className="text-sm text-red-300 md:col-span-3">{error}</p> : null}
-
-          <div className="flex justify-end gap-3 md:col-span-3">
-            <Button type="button" variant="secondary" onClick={onClose}>
-              Cancelar
-            </Button>
-            <Button type="submit" disabled={loading}>
-              {loading ? "Guardando..." : "Guardar"}
-            </Button>
+              };
+              return (
+                <div key={name} className={`grid min-w-0 content-start gap-1.5 ${wide ? "sm:col-span-2" : ""}`}>
+                  <label htmlFor={props.id} className="text-sm text-stone-300">{label}</label>
+                  {selectOptions ? (
+                    <Select {...props}>{selectOptions.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</Select>
+                  ) : name === "description" ? (
+                    <textarea {...props} rows={3} className={`w-full rounded-2xl border border-white/10 bg-black/30 p-3 ${props.className}`} />
+                  ) : (
+                    <Input {...props} type={step ? "number" : "text"} step={step} min={step ? 0 : undefined}
+                      inputMode={step ? (step === 1 ? "numeric" : "decimal") : undefined} />
+                  )}
+                  {errors[name] && <p id={`error-${name}`} className="text-sm text-red-300">{errors[name]}</p>}
+                </div>
+              );
+            })}
           </div>
-        </form>
-      </div>
-    </div>
+        </fieldset>
+        <footer className="flex shrink-0 justify-end gap-2 border-t border-white/10 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <Button type="button" variant="secondary" disabled={saving} onClick={onClose}>Cancelar</Button>
+          <Button type="submit" className="flex-1 sm:flex-none" disabled={saving}>{saving ? "Guardando…" : property ? "Guardar cambios" : "Crear propiedad"}</Button>
+        </footer>
+      </form>
+    </PropertyDialog>
   );
 }

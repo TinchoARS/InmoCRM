@@ -1,314 +1,252 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ChevronDown, ChevronLeft, ChevronRight, Mail, MessageCircle, Pencil, Phone, Plus, Search, Trash2 } from "lucide-react";
+import { useCurrentUser } from "@/components/current-user";
+import { DeleteConfirmation } from "@/components/properties/delete-confirmation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { ClientFormDialog } from "@/components/clients/client-form-dialog";
 import { createClient, deleteClient, fetchClients, updateClient } from "@/lib/clients-api";
-import type { Client, ClientFilters, ClientFormData } from "@/types/client";
+import { ApiError } from "@/lib/http";
 import {
   CLIENT_SOURCE_LABELS,
   CLIENT_STATUS_LABELS,
-  CLIENT_TYPE_LABELS
+  CLIENT_TYPE_LABELS,
+  type Client,
+  type ClientFilters,
+  type ClientListResponse
 } from "@/types/client";
+import { ClientFormDialog } from "./client-form-dialog";
 
-const DEFAULT_FILTERS: ClientFilters = {
-  q: "",
-  status: "",
-  client_type: "",
-  source: "",
-  page: 1
-};
+const DEFAULT_FILTERS: ClientFilters = { q: "", status: "", client_type: "", source: "", page: 1 };
+const FILTER_FIELDS = [
+  { name: "status", label: "Estado", options: CLIENT_STATUS_LABELS },
+  { name: "client_type", label: "Tipo", options: CLIENT_TYPE_LABELS },
+  { name: "source", label: "Origen", options: CLIENT_SOURCE_LABELS }
+] as const;
+
+function ClientCard({ client, onEdit, onDelete }: {
+  client: Client;
+  onEdit: () => void;
+  onDelete?: () => void;
+}) {
+  const digits = client.phone.replace(/\D/g, "");
+  const phoneNumber = client.phone.trim().startsWith("+") ? `+${digits}` : digits;
+  const contactClassName = "flex min-h-11 min-w-11 items-center justify-center rounded-xl text-sm hover:bg-white/5 sm:min-w-0 sm:justify-start sm:gap-2 sm:px-2";
+
+  return (
+    <Card className="flex min-w-0 flex-col gap-2 p-3 sm:gap-3 sm:p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <h2 className="min-w-0 flex-1 text-base font-semibold [overflow-wrap:anywhere] sm:flex-none sm:text-lg">
+          {client.first_name} {client.last_name}
+        </h2>
+        <Badge>{CLIENT_STATUS_LABELS[client.status]}</Badge>
+      </div>
+      <p className="text-sm text-stone-300">
+        {CLIENT_TYPE_LABELS[client.client_type]} · Origen: {CLIENT_SOURCE_LABELS[client.source]}
+      </p>
+
+      <div className="flex flex-wrap items-center gap-2 sm:contents">
+        <div className="contents sm:grid sm:gap-1">
+          <div className="contents sm:flex sm:flex-wrap sm:items-center sm:gap-x-2">
+            {digits ? (
+              <a href={`tel:${phoneNumber}`} aria-label={`Llamar al ${client.phone}`} className={`${contactClassName} text-stone-200`}>
+                <Phone size={16} aria-hidden="true" className="shrink-0" />
+                <span className="hidden [overflow-wrap:anywhere] sm:inline">{client.phone}</span>
+              </a>
+            ) : (
+              <p className="order-last min-w-0 basis-full text-sm text-stone-300 [overflow-wrap:anywhere] sm:order-none sm:basis-auto sm:px-2">{client.phone || "Sin teléfono"}</p>
+            )}
+            {digits && client.phone.trim().startsWith("+") && (
+              <a href={`https://wa.me/${digits}`} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp"
+                className={`${contactClassName} border border-white/10 text-emerald-300`}>
+                <MessageCircle size={16} aria-hidden="true" className="shrink-0" />
+                <span className="hidden sm:inline">WhatsApp</span>
+              </a>
+            )}
+          </div>
+          {client.email && (
+            <a href={`mailto:${client.email}`} aria-label={`Enviar email a ${client.email}`} className={`${contactClassName} text-stone-200`}>
+              <Mail size={16} aria-hidden="true" className="shrink-0" />
+              <span className="hidden [overflow-wrap:anywhere] sm:inline">{client.email}</span>
+            </a>
+          )}
+        </div>
+        <div className="contents sm:order-last sm:mt-auto sm:flex sm:flex-wrap sm:gap-2 sm:border-t sm:border-white/10 sm:pt-3">
+          <Button type="button" variant="secondary" aria-label="Editar" className="min-h-11 min-w-11 gap-2 px-2 sm:px-4" onClick={onEdit}>
+            <Pencil size={16} aria-hidden="true" /> <span className="hidden sm:inline">Editar</span>
+          </Button>
+          {onDelete && (
+            <Button type="button" variant="ghost" aria-label="Eliminar" className="min-h-11 min-w-11 gap-2 px-2 text-red-300 sm:px-4" onClick={onDelete}>
+              <Trash2 size={16} aria-hidden="true" /> <span className="hidden sm:inline">Eliminar</span>
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {client.notes && <p className="line-clamp-2 text-sm text-stone-300 [overflow-wrap:anywhere]">{client.notes}</p>}
+    </Card>
+  );
+}
 
 export function ClientsPanel() {
-  const [filters, setFilters] = useState<ClientFilters>(DEFAULT_FILTERS);
-  const [debouncedQuery, setDebouncedQuery] = useState("");
-  const [clients, setClients] = useState<Client[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [editingClient, setEditingClient] = useState<Client | null>(null);
+  const { isAdmin } = useCurrentUser();
+  const [query, setQuery] = useState("");
+  const [filters, setFilters] = useState(DEFAULT_FILTERS);
+  const [filtersExpanded, setFiltersExpanded] = useState(false);
+  const [result, setResult] = useState<ClientListResponse | null>(null);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const [formClient, setFormClient] = useState<Client | null>();
+  const [deletingClient, setDeletingClient] = useState<Client | null>(null);
 
   useEffect(() => {
-    const timeout = window.setTimeout(() => {
-      setDebouncedQuery(filters.q);
-      setFilters((current) => ({ ...current, page: 1 }));
+    const timer = window.setTimeout(() => {
+      const search = query.trim();
+      setFilters(current => current.q === search ? current : { ...current, q: search, page: 1 });
     }, 300);
-
-    return () => window.clearTimeout(timeout);
-  }, [filters.q]);
-
-  const loadClients = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-
-    try {
-      const response = await fetchClients({
-        q: debouncedQuery || undefined,
-        status: filters.status || undefined,
-        client_type: filters.client_type || undefined,
-        source: filters.source || undefined,
-        page: filters.page
-      });
-      setClients(response.items);
-      setTotal(response.total);
-    } catch {
-      setError("No se pudieron cargar los clientes.");
-      setClients([]);
-      setTotal(0);
-    } finally {
-      setLoading(false);
-    }
-  }, [debouncedQuery, filters.client_type, filters.page, filters.source, filters.status]);
+    return () => window.clearTimeout(timer);
+  }, [query]);
 
   useEffect(() => {
-    void loadClients();
-  }, [loadClients]);
+    let active = true;
+    setResult(null);
+    setError("");
 
-  const totalPages = Math.max(1, Math.ceil(total / 20));
-
-  function openCreateDialog() {
-    setEditingClient(null);
-    setDialogOpen(true);
-  }
-
-  function openEditDialog(client: Client) {
-    setEditingClient(client);
-    setDialogOpen(true);
-  }
-
-  async function handleSave(data: ClientFormData) {
-    setSaving(true);
-
-    try {
-      if (editingClient) {
-        await updateClient(editingClient.id, data);
+    fetchClients(filters).then(data => {
+      if (!active) return;
+      const lastPage = Math.max(1, Math.ceil(data.total / data.page_size));
+      if (filters.page > lastPage) {
+        setFilters(current => ({ ...current, page: lastPage }));
       } else {
-        await createClient(data);
+        setResult(data);
       }
+    }).catch(cause => {
+      if (active) setError(cause instanceof ApiError ? cause.message : "No se pudieron cargar los clientes.");
+    });
 
-      await loadClients();
-    } finally {
-      setSaving(false);
-    }
+    return () => { active = false; };
+  }, [filters, attempt]);
+
+  const activeFilterCount = FILTER_FIELDS.filter(({ name }) => filters[name]).length;
+  const filtered = Boolean(filters.q || activeFilterCount);
+  const totalPages = result ? Math.ceil(result.total / result.page_size) : 0;
+
+  function reloadClients() {
+    setAttempt(current => current + 1);
   }
 
-  async function handleDelete(client: Client) {
-    const fullName = `${client.first_name} ${client.last_name}`.trim();
-    const confirmed = window.confirm(`¿Eliminar a ${fullName}?`);
+  function clearFilters() {
+    setQuery("");
+    setFilters(DEFAULT_FILTERS);
+  }
 
-    if (!confirmed) {
-      return;
-    }
-
-    try {
-      await deleteClient(client.id);
-      await loadClients();
-    } catch {
-      setError("No se pudo eliminar el cliente.");
-    }
+  function changePage(page: number) {
+    setFilters(current => ({ ...current, page }));
   }
 
   return (
     <>
-      <section className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="text-xs uppercase tracking-[0.28em] text-stone-400">Semana 2</p>
-          <h1 className="mt-2 text-4xl font-semibold">Clientes</h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-stone-400">
-            Alta, edición, búsqueda y filtros operativos para el seguimiento comercial.
-          </p>
-        </div>
-
-        <Button onClick={openCreateDialog} className="gap-2">
-          <Plus size={16} /> Nuevo cliente
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Clientes</h1>
+        <Button type="button" onClick={() => setFormClient(null)} className="min-h-11 gap-2">
+          <Plus size={18} aria-hidden="true" /> Nuevo cliente
         </Button>
-      </section>
+      </header>
 
-      <section className="rounded-[28px] border border-white/10 bg-white/5 p-5 shadow-soft">
-        <div className="grid gap-4 lg:grid-cols-[1.4fr_repeat(3,minmax(0,1fr))]">
-          <label className="grid gap-2 text-sm text-stone-300">
-            Buscar
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-stone-500" size={16} />
-              <Input
-                value={filters.q}
-                onChange={(event) => setFilters((current) => ({ ...current, q: event.target.value }))}
-                placeholder="Nombre, email o teléfono"
-                className="pl-11"
-              />
-            </div>
-          </label>
-
-          <label className="grid gap-2 text-sm text-stone-300">
-            Estado
-            <Select
-              value={filters.status}
-              onChange={(event) =>
-                setFilters((current) => ({
-                  ...current,
-                  status: event.target.value as ClientFilters["status"],
-                  page: 1
-                }))
-              }
-            >
-              <option value="">Todos</option>
-              {Object.entries(CLIENT_STATUS_LABELS).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </Select>
-          </label>
-
-          <label className="grid gap-2 text-sm text-stone-300">
-            Tipo
-            <Select
-              value={filters.client_type}
-              onChange={(event) =>
-                setFilters((current) => ({
-                  ...current,
-                  client_type: event.target.value as ClientFilters["client_type"],
-                  page: 1
-                }))
-              }
-            >
-              <option value="">Todos</option>
-              {Object.entries(CLIENT_TYPE_LABELS).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </Select>
-          </label>
-
-          <label className="grid gap-2 text-sm text-stone-300">
-            Origen
-            <Select
-              value={filters.source}
-              onChange={(event) =>
-                setFilters((current) => ({
-                  ...current,
-                  source: event.target.value as ClientFilters["source"],
-                  page: 1
-                }))
-              }
-            >
-              <option value="">Todos</option>
-              {Object.entries(CLIENT_SOURCE_LABELS).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </Select>
-          </label>
+      <Card className="grid min-w-0 gap-2 p-3 sm:gap-3 sm:p-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,3fr)]">
+        <label className="grid min-w-0 gap-2 text-sm text-stone-300">
+          <span className="sr-only sm:not-sr-only">Buscar</span>
+          <span className="relative min-w-0">
+            <Search className="pointer-events-none absolute left-3 top-4 text-stone-400" size={16} aria-hidden="true" />
+            <Input type="search" value={query} onChange={event => setQuery(event.target.value)}
+              placeholder="Nombre, email o teléfono" className="min-w-0 pl-10 text-base" />
+          </span>
+        </label>
+        <Button type="button" variant="ghost" aria-expanded={filtersExpanded} aria-controls="client-filters"
+          className="min-h-11 justify-between px-2 sm:hidden" onClick={() => setFiltersExpanded(current => !current)}>
+          Filtros ({activeFilterCount} {activeFilterCount === 1 ? "activo" : "activos"})
+          <ChevronDown size={18} aria-hidden="true" className={filtersExpanded ? "rotate-180" : undefined} />
+        </Button>
+        <div id="client-filters" className={`${filtersExpanded ? "grid" : "hidden"} min-w-0 gap-3 sm:grid sm:grid-cols-3`}>
+          {FILTER_FIELDS.map(({ name, label, options }) => (
+            <label key={name} className="grid min-w-0 gap-2 text-sm text-stone-300">
+              {label}
+              <Select value={filters[name]} className="min-w-0 text-base" onChange={event => {
+                const value = event.target.value;
+                setFilters(current => ({ ...current, [name]: value, page: 1 }));
+              }}>
+                <option value="">Todos</option>
+                {Object.entries(options).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+              </Select>
+            </label>
+          ))}
         </div>
-      </section>
+      </Card>
 
-      <section className="overflow-hidden rounded-[28px] border border-white/10 bg-white/5 shadow-soft">
-        {error ? <p className="border-b border-white/10 px-5 py-4 text-sm text-red-300">{error}</p> : null}
-
-        <div className="overflow-x-auto">
-          <table className="min-w-full text-left text-sm">
-            <thead className="border-b border-white/10 text-stone-400">
-              <tr>
-                <th className="px-5 py-4 font-medium">Cliente</th>
-                <th className="px-5 py-4 font-medium">Contacto</th>
-                <th className="px-5 py-4 font-medium">Tipo</th>
-                <th className="px-5 py-4 font-medium">Estado</th>
-                <th className="px-5 py-4 font-medium">Origen</th>
-                <th className="px-5 py-4 font-medium">Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan={6} className="px-5 py-10 text-center text-stone-400">
-                    Cargando clientes...
-                  </td>
-                </tr>
-              ) : clients.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="px-5 py-10 text-center text-stone-400">
-                    No hay clientes para mostrar con los filtros actuales.
-                  </td>
-                </tr>
-              ) : (
-                clients.map((client) => (
-                  <tr key={client.id} className="border-b border-white/5 last:border-b-0">
-                    <td className="px-5 py-4">
-                      <p className="font-medium">
-                        {client.first_name} {client.last_name}
-                      </p>
-                      {client.notes ? (
-                        <p className="mt-1 max-w-xs truncate text-xs text-stone-500">{client.notes}</p>
-                      ) : null}
-                    </td>
-                    <td className="px-5 py-4">
-                      <p>{client.phone}</p>
-                      <p className="mt-1 text-stone-400">{client.email ?? "Sin email"}</p>
-                    </td>
-                    <td className="px-5 py-4">{CLIENT_TYPE_LABELS[client.client_type]}</td>
-                    <td className="px-5 py-4">
-                      <Badge>{CLIENT_STATUS_LABELS[client.status]}</Badge>
-                    </td>
-                    <td className="px-5 py-4">{CLIENT_SOURCE_LABELS[client.source]}</td>
-                    <td className="px-5 py-4">
-                      <div className="flex gap-2">
-                        <Button variant="ghost" className="px-3 py-2" onClick={() => openEditDialog(client)}>
-                          <Pencil size={16} />
-                        </Button>
-                        <Button variant="ghost" className="px-3 py-2" onClick={() => void handleDelete(client)}>
-                          <Trash2 size={16} />
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 px-5 py-4 text-sm text-stone-400">
-          <p>
-            {total} cliente{total === 1 ? "" : "s"} encontrados
-          </p>
-          <div className="flex items-center gap-3">
-            <Button
-              variant="secondary"
-              disabled={filters.page <= 1 || loading}
-              onClick={() => setFilters((current) => ({ ...current, page: current.page - 1 }))}
-            >
-              Anterior
-            </Button>
-            <span>
-              Página {filters.page} de {totalPages}
-            </span>
-            <Button
-              variant="secondary"
-              disabled={filters.page >= totalPages || loading}
-              onClick={() => setFilters((current) => ({ ...current, page: current.page + 1 }))}
-            >
-              Siguiente
-            </Button>
+      {error ? (
+        <Card className="space-y-3 p-5">
+          <p role="alert" className="break-words text-red-300">{error}</p>
+          <Button type="button" variant="secondary" className="min-h-11" onClick={reloadClients}>Reintentar</Button>
+        </Card>
+      ) : !result ? (
+        <Card className="p-5"><p role="status" className="text-stone-400">Cargando clientes…</p></Card>
+      ) : result.items.length === 0 ? (
+        <Card className="space-y-3 p-5">
+          <p role="status">{filtered ? "No encontramos clientes con esos filtros." : "Todavía no hay clientes cargados."}</p>
+          {filtered && <Button type="button" variant="secondary" className="min-h-11" onClick={clearFilters}>Limpiar filtros</Button>}
+        </Card>
+      ) : (
+        <section aria-label="Resultados de clientes" className="space-y-4">
+          <p role="status" className="text-sm text-stone-400">{result.total} {result.total === 1 ? "cliente" : "clientes"}</p>
+          <div className="grid gap-2 sm:grid-cols-2 sm:gap-4 2xl:grid-cols-3">
+            {result.items.map(client => (
+              <ClientCard key={client.id} client={client} onEdit={() => setFormClient(client)}
+                onDelete={isAdmin ? () => setDeletingClient(client) : undefined} />
+            ))}
           </div>
-        </div>
-      </section>
 
-      <ClientFormDialog
-        open={dialogOpen}
-        title={editingClient ? "Editar cliente" : "Nuevo cliente"}
-        initialData={editingClient}
-        loading={saving}
-        onClose={() => setDialogOpen(false)}
-        onSubmit={handleSave}
-      />
+          {totalPages > 1 && (
+            <nav aria-label="Paginación de clientes" className="flex flex-wrap items-center justify-center gap-2 rounded-3xl border border-white/10 bg-white/5 p-3">
+              <Button type="button" variant="secondary" className="min-h-11 gap-1 px-3 disabled:opacity-40"
+                disabled={result.page <= 1} onClick={() => changePage(result.page - 1)}>
+                <ChevronLeft size={16} aria-hidden="true" /> Anterior
+              </Button>
+              <span className="px-1 text-center text-sm text-stone-400" aria-label={`Página ${result.page} de ${totalPages}`}>
+                {result.page} de {totalPages}
+              </span>
+              <Button type="button" variant="secondary" className="min-h-11 gap-1 px-3 disabled:opacity-40"
+                disabled={result.page >= totalPages} onClick={() => changePage(result.page + 1)}>
+                Siguiente <ChevronRight size={16} aria-hidden="true" />
+              </Button>
+            </nav>
+          )}
+        </section>
+      )}
+
+      {formClient !== undefined && (
+        <ClientFormDialog client={formClient} onClose={() => setFormClient(undefined)} onSubmit={async data => {
+          if (formClient) {
+            await updateClient(formClient.id, data);
+          } else {
+            await createClient(data);
+          }
+          reloadClients();
+        }} />
+      )}
+
+      {isAdmin && deletingClient && (
+        <DeleteConfirmation title="Eliminar cliente"
+          description={`¿Querés eliminar a ${deletingClient.first_name} ${deletingClient.last_name}? Esta acción no se puede deshacer.`}
+          onClose={() => setDeletingClient(null)}
+          onConfirm={async () => {
+            await deleteClient(deletingClient.id);
+            reloadClients();
+          }} />
+      )}
     </>
   );
 }

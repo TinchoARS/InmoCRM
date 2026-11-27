@@ -1,318 +1,125 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Home, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Home, Images, Plus } from "lucide-react";
+import { useCurrentUser } from "@/components/current-user";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
-import { PropertyFormDialog } from "@/components/properties/property-form-dialog";
+import { Card } from "@/components/ui/card";
+import { ApiError } from "@/lib/http";
+import { fetchProperties } from "@/lib/properties-api";
 import {
-  createProperty,
-  deleteProperty,
-  fetchProperties,
-  propertyImageUrl,
-  updateProperty
-} from "@/lib/properties-api";
-import type { Property, PropertyFilters, PropertyFormData } from "@/types/property";
-import {
-  PROPERTY_OPERATION_LABELS,
-  PROPERTY_STATUS_LABELS,
-  PROPERTY_TYPE_LABELS
+  EMPTY_PROPERTY_FILTERS, PROPERTY_OPERATION_LABELS, PROPERTY_STATUS_LABELS, PROPERTY_TYPE_LABELS,
+  type PropertyFilters, type PropertyListResponse
 } from "@/types/property";
+import { PropertyFiltersCard } from "./property-filters-card";
+import { PropertyFormDialog } from "./property-form-dialog";
+import { PropertyThumbnail } from "./property-thumbnail";
 
-const DEFAULT_FILTERS: PropertyFilters = {
-  q: "",
-  status: "",
-  operation_type: "",
-  property_type: "",
-  page: 1
-};
-
-function formatPrice(property: Property) {
-  if (property.price === null) {
-    return "Sin precio";
-  }
-
-  return `${property.currency} ${new Intl.NumberFormat("es-AR").format(property.price)}`;
-}
-
-export function PropertiesPanel() {
-  const [filters, setFilters] = useState<PropertyFilters>(DEFAULT_FILTERS);
-  const [debouncedQuery, setDebouncedQuery] = useState("");
-  const [properties, setProperties] = useState<Property[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [editingProperty, setEditingProperty] = useState<Property | null>(null);
+export function PropertiesPanel({ initialOnlyMine }: { initialOnlyMine: boolean }) {
+  const router = useRouter();
+  const { id } = useCurrentUser();
+  const [filters, setFilters] = useState<PropertyFilters>(() => ({
+    ...EMPTY_PROPERTY_FILTERS,
+    created_by: initialOnlyMine ? id : ""
+  }));
+  const lastRequested = useRef(EMPTY_PROPERTY_FILTERS);
+  const [result, setResult] = useState<PropertyListResponse | null>(null);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const [creating, setCreating] = useState(false);
 
   useEffect(() => {
-    const timeout = window.setTimeout(() => {
-      setDebouncedQuery(filters.q);
-      setFilters((current) => ({ ...current, page: 1 }));
-    }, 300);
-
-    return () => window.clearTimeout(timeout);
-  }, [filters.q]);
-
-  const loadProperties = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-
-    try {
-      const response = await fetchProperties({
-        q: debouncedQuery || undefined,
-        status: filters.status || undefined,
-        operation_type: filters.operation_type || undefined,
-        property_type: filters.property_type || undefined,
-        page: filters.page
+    let active = true;
+    setResult(null);
+    setError("");
+    const q = filters.q.trim();
+    const textChanged = q !== lastRequested.current.q
+      || filters.area_min !== lastRequested.current.area_min || filters.area_max !== lastRequested.current.area_max;
+    const timer = window.setTimeout(() => {
+      lastRequested.current = { ...filters, q };
+      fetchProperties(lastRequested.current).then(data => {
+        if (!active) return;
+        const lastPage = Math.max(1, Math.ceil(data.total / data.page_size));
+        if (filters.page > lastPage) {
+          setFilters(current => ({ ...current, page: lastPage }));
+        } else {
+          setResult(data);
+        }
+      }).catch(error => {
+        if (active) setError(error instanceof ApiError ? error.message : "No se pudieron cargar las propiedades.");
       });
-      setProperties(response.items);
-      setTotal(response.total);
-    } catch {
-      setError("No se pudieron cargar las propiedades.");
-      setProperties([]);
-      setTotal(0);
-    } finally {
-      setLoading(false);
-    }
-  }, [debouncedQuery, filters.operation_type, filters.page, filters.property_type, filters.status]);
+    }, textChanged ? 300 : 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [filters, attempt]);
 
-  useEffect(() => {
-    void loadProperties();
-  }, [loadProperties]);
-
-  const totalPages = Math.max(1, Math.ceil(total / 20));
-
-  function openCreateDialog() {
-    setEditingProperty(null);
-    setDialogOpen(true);
-  }
-
-  function openEditDialog(property: Property) {
-    setEditingProperty(property);
-    setDialogOpen(true);
-  }
-
-  async function handleSave(data: PropertyFormData) {
-    setSaving(true);
-
-    try {
-      if (editingProperty) {
-        await updateProperty(editingProperty.id, data);
-      } else {
-        await createProperty(data);
-      }
-
-      await loadProperties();
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function handleDelete(property: Property) {
-    const confirmed = window.confirm(`¿Eliminar ${property.title}?`);
-
-    if (!confirmed) {
-      return;
-    }
-
-    try {
-      await deleteProperty(property.id);
-      await loadProperties();
-    } catch {
-      setError("No se pudo eliminar la propiedad.");
-    }
-  }
+  const filtered = Object.keys(EMPTY_PROPERTY_FILTERS).some(key => {
+    const name = key as keyof PropertyFilters;
+    return name !== "page" && (name === "q" ? filters.q.trim() : filters[name]) !== EMPTY_PROPERTY_FILTERS[name];
+  });
+  const pages = result ? Math.ceil(result.total / result.page_size) : 0;
 
   return (
     <>
-      <section className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="text-xs uppercase tracking-[0.28em] text-stone-400">Semana 3</p>
-          <h1 className="mt-2 text-4xl font-semibold">Propiedades</h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-stone-400">
-            Alta, edición, búsqueda, filtros e imagen principal para el inventario inmobiliario.
-          </p>
-        </div>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Propiedades</h1>
+        <Button className="min-h-11 w-full gap-2 sm:w-auto" onClick={() => setCreating(true)}><Plus size={18} />Nueva propiedad</Button>
+      </header>
+      <PropertyFiltersCard filters={filters} userId={id} filtered={filtered} onChange={setFilters} />
 
-        <Button onClick={openCreateDialog} className="gap-2">
-          <Plus size={16} /> Nueva propiedad
-        </Button>
-      </section>
-
-      <section className="rounded-[28px] border border-white/10 bg-white/5 p-5 shadow-soft">
-        <div className="grid gap-4 lg:grid-cols-[1.4fr_repeat(3,minmax(0,1fr))]">
-          <label className="grid gap-2 text-sm text-stone-300">
-            Buscar
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-stone-500" size={16} />
-              <Input
-                value={filters.q}
-                onChange={(event) => setFilters((current) => ({ ...current, q: event.target.value }))}
-                placeholder="Título, dirección o ciudad"
-                className="pl-11"
-              />
-            </div>
-          </label>
-
-          <label className="grid gap-2 text-sm text-stone-300">
-            Estado
-            <Select
-              value={filters.status}
-              onChange={(event) =>
-                setFilters((current) => ({
-                  ...current,
-                  status: event.target.value as PropertyFilters["status"],
-                  page: 1
-                }))
-              }
-            >
-              <option value="">Todos</option>
-              {Object.entries(PROPERTY_STATUS_LABELS).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </Select>
-          </label>
-
-          <label className="grid gap-2 text-sm text-stone-300">
-            Operación
-            <Select
-              value={filters.operation_type}
-              onChange={(event) =>
-                setFilters((current) => ({
-                  ...current,
-                  operation_type: event.target.value as PropertyFilters["operation_type"],
-                  page: 1
-                }))
-              }
-            >
-              <option value="">Todas</option>
-              {Object.entries(PROPERTY_OPERATION_LABELS).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </Select>
-          </label>
-
-          <label className="grid gap-2 text-sm text-stone-300">
-            Tipo
-            <Select
-              value={filters.property_type}
-              onChange={(event) =>
-                setFilters((current) => ({
-                  ...current,
-                  property_type: event.target.value as PropertyFilters["property_type"],
-                  page: 1
-                }))
-              }
-            >
-              <option value="">Todos</option>
-              {Object.entries(PROPERTY_TYPE_LABELS).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </Select>
-          </label>
-        </div>
-      </section>
-
-      <section className="overflow-hidden rounded-[28px] border border-white/10 bg-white/5 shadow-soft">
-        {error ? <p className="border-b border-white/10 px-5 py-4 text-sm text-red-300">{error}</p> : null}
-
-        <div className="grid divide-y divide-white/10">
-          {loading ? (
-            <p className="px-5 py-10 text-center text-sm text-stone-400">Cargando propiedades...</p>
-          ) : properties.length === 0 ? (
-            <p className="px-5 py-10 text-center text-sm text-stone-400">
-              No hay propiedades para mostrar con los filtros actuales.
-            </p>
-          ) : (
-            properties.map((property) => {
-              const imageUrl = propertyImageUrl(property.cover_image_url);
-
-              return (
-                <article key={property.id} className="grid gap-4 p-5 lg:grid-cols-[116px_1fr_auto]">
-                  <div className="flex h-24 w-full items-center justify-center overflow-hidden rounded-2xl border border-white/10 bg-black/25 lg:w-28">
-                    {imageUrl ? (
-                      <img src={imageUrl} alt={property.title} className="h-full w-full object-cover" />
-                    ) : (
-                      <Home size={24} className="text-stone-500" />
-                    )}
-                  </div>
-
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-lg font-semibold">{property.title}</h2>
-                      <Badge>{PROPERTY_STATUS_LABELS[property.status]}</Badge>
-                    </div>
-                    <p className="mt-1 text-sm text-stone-400">
-                      {property.address}, {property.city}
-                    </p>
-                    <p className="mt-3 text-sm text-stone-300">
-                      {PROPERTY_OPERATION_LABELS[property.operation_type]} · {PROPERTY_TYPE_LABELS[property.property_type]} ·{" "}
-                      {formatPrice(property)}
-                    </p>
-                    <p className="mt-1 text-xs text-stone-500">
-                      {property.bedrooms ?? 0} dorm. · {property.bathrooms ?? 0} baños ·{" "}
-                      {property.area_m2 ? `${property.area_m2} m2` : "Sin superficie"}
-                    </p>
-                  </div>
-
-                  <div className="flex items-start gap-2">
-                    <Button variant="ghost" className="px-3 py-2" onClick={() => openEditDialog(property)}>
-                      <Pencil size={16} />
-                    </Button>
-                    <Button variant="ghost" className="px-3 py-2" onClick={() => void handleDelete(property)}>
-                      <Trash2 size={16} />
-                    </Button>
-                  </div>
-                </article>
-              );
-            })
+      {error ? (
+        <Card className="space-y-3 p-5"><p role="alert" className="text-red-300">{error}</p>
+          <Button variant="secondary" onClick={() => setAttempt(value => value + 1)}>Reintentar</Button></Card>
+      ) : !result ? (
+        <p role="status" className="py-6 text-stone-400">Cargando propiedades…</p>
+      ) : (
+        <>
+          <p role="status" className="text-sm text-stone-400">{result.total} {result.total === 1 ? "propiedad" : "propiedades"}</p>
+          {result.items.length === 0 && (
+            <Card className="space-y-3 p-6">
+              <p>{filtered ? "No encontramos propiedades con esos filtros." : "Todavía no hay propiedades cargadas."}</p>
+            </Card>
           )}
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 px-5 py-4 text-sm text-stone-400">
-          <p>
-            {total} propiedad{total === 1 ? "" : "es"} encontradas
-          </p>
-          <div className="flex items-center gap-3">
-            <Button
-              variant="secondary"
-              disabled={filters.page <= 1 || loading}
-              onClick={() => setFilters((current) => ({ ...current, page: current.page - 1 }))}
-            >
-              Anterior
-            </Button>
-            <span>
-              Página {filters.page} de {totalPages}
-            </span>
-            <Button
-              variant="secondary"
-              disabled={filters.page >= totalPages || loading}
-              onClick={() => setFilters((current) => ({ ...current, page: current.page + 1 }))}
-            >
-              Siguiente
-            </Button>
+          <div className="grid gap-2 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
+            {result.items.map(property => (
+              <Link key={property.id} href={`/dashboard/propiedades/${property.id}`}
+                className="group relative flex min-w-0 items-center gap-3 overflow-hidden rounded-2xl border border-white/10 bg-white/5 p-2 transition hover:border-white/30 focus-visible:outline-white sm:block sm:rounded-3xl sm:p-0">
+                <div className="relative flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-black/25 sm:aspect-[16/9] sm:h-auto sm:w-full sm:rounded-none">
+                  {property.cover ? <PropertyThumbnail key={property.cover.urls.thumb} src={property.cover.urls.thumb} alt="" /> :
+                    <Home size={24} aria-hidden className="text-stone-400 sm:size-8 sm:text-stone-600" />}
+                  <span className="absolute bottom-3 right-3 hidden items-center gap-1.5 rounded-full bg-black/80 px-2.5 py-1 text-sm text-stone-300 sm:inline-flex">
+                    <Images size={14} />{property.image_count} {property.image_count === 1 ? "foto" : "fotos"}
+                  </span>
+                </div>
+                <div className="flex min-w-0 flex-1 flex-col items-start [overflow-wrap:anywhere] sm:gap-2 sm:p-4">
+                  <h2 className="line-clamp-2 font-semibold leading-tight sm:line-clamp-none sm:text-xl">{property.address}</h2>
+                  <p className="font-bold sm:order-last sm:pt-1 sm:font-medium">{property.price === null ? "Sin precio" : `${property.currency} ${property.price.toLocaleString("es-AR")}`}</p>
+                  <p className="w-full truncate text-sm text-stone-300 sm:whitespace-normal">
+                    {PROPERTY_TYPE_LABELS[property.property_type]} · {PROPERTY_OPERATION_LABELS[property.operation_type]}
+                    <span className="hidden sm:inline"> · {property.city}</span>
+                  </p>
+                  <Badge className="my-0.5 bg-black/80 text-white sm:absolute sm:left-3 sm:top-3 sm:my-0">{PROPERTY_STATUS_LABELS[property.status]}</Badge>
+                  <p className="w-full truncate text-sm text-stone-300 sm:whitespace-normal">{property.created_by ? `Cargada por ${property.created_by.name}` : "Cargada por: sin dato"}</p>
+                </div>
+              </Link>
+            ))}
           </div>
-        </div>
-      </section>
-
-      <PropertyFormDialog
-        open={dialogOpen}
-        title={editingProperty ? "Editar propiedad" : "Nueva propiedad"}
-        initialData={editingProperty}
-        loading={saving}
-        onClose={() => setDialogOpen(false)}
-        onSubmit={handleSave}
-      />
+          {pages > 1 && <nav aria-label="Paginación" className="flex flex-wrap items-center justify-center gap-2">
+            <Button variant="secondary" className="min-h-11 disabled:opacity-40" disabled={filters.page <= 1} onClick={() => setFilters(f => ({ ...f, page: f.page - 1 }))}>Anterior</Button>
+            <span className="text-sm text-stone-400">{filters.page} de {pages}</span>
+            <Button variant="secondary" className="min-h-11 disabled:opacity-40" disabled={filters.page >= pages} onClick={() => setFilters(f => ({ ...f, page: f.page + 1 }))}>Siguiente</Button>
+          </nav>}
+        </>
+      )}
+      {creating && <PropertyFormDialog onClose={() => setCreating(false)} onSaved={saved => {
+        setCreating(false);
+        router.push(`/dashboard/propiedades/${saved.id}`);
+      }} />}
     </>
   );
 }

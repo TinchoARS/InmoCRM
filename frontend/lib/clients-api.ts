@@ -1,6 +1,5 @@
+import { apiRequest } from "@/lib/http";
 import type { Client, ClientFilters, ClientFormData, ClientListResponse } from "@/types/client";
-
-const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? process.env.API_URL ?? "http://localhost:8000";
 
 function buildQuery(filters: Partial<ClientFilters>) {
   const params = new URLSearchParams();
@@ -28,52 +27,23 @@ function toPayload(data: ClientFormData) {
   };
 }
 
-export async function fetchClients(filters: Partial<ClientFilters> = {}): Promise<ClientListResponse> {
-  const response = await fetch(`${apiUrl}/api/clients${buildQuery(filters)}`, {
-    cache: "no-store"
-  });
-
-  if (!response.ok) {
-    throw new Error("No se pudieron cargar los clientes");
-  }
-
-  return response.json();
+export function fetchClients(filters: Partial<ClientFilters> = {}): Promise<ClientListResponse> {
+  return apiRequest(`/clients${buildQuery(filters)}`, {}, "No se pudieron cargar los clientes");
 }
 
-export async function createClient(data: ClientFormData): Promise<Client> {
-  const response = await fetch(`${apiUrl}/api/clients`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(toPayload(data))
-  });
-
-  if (!response.ok) {
-    throw new Error("No se pudo crear el cliente");
-  }
-
-  return response.json();
+export function createClient(data: ClientFormData): Promise<Client> {
+  return apiRequest("/clients", { method: "POST", json: toPayload(data) }, "No se pudo crear el cliente");
 }
 
-export async function updateClient(id: number, data: ClientFormData): Promise<Client> {
-  const response = await fetch(`${apiUrl}/api/clients/${id}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(toPayload(data))
-  });
-
-  if (!response.ok) {
-    throw new Error("No se pudo actualizar el cliente");
-  }
-
-  return response.json();
+export function updateClient(id: number, data: ClientFormData): Promise<Client> {
+  return apiRequest(
+    `/clients/${id}`,
+    { method: "PATCH", json: toPayload(data) },
+    "No se pudo actualizar el cliente"
+  );
 }
 
-export async function deleteClient(id: number): Promise<void> {
-  const response = await fetch(`${apiUrl}/api/clients/${id}`, {
-    method: "DELETE"
-  });
-
-  if (!response.ok) {
-    throw new Error("No se pudo eliminar el cliente");
-  }
+/** Solo admin (un empleado recibe 403). */
+export function deleteClient(id: number): Promise<void> {
+  return apiRequest(`/clients/${id}`, { method: "DELETE" }, "No se pudo eliminar el cliente");
 }

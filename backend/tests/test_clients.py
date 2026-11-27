@@ -1,47 +1,4 @@
-import pytest
-from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
-
-from app.api.deps import db_session
-from app.db.base import Base
-from app.main import app
 from app.models.client import Client
-
-SQLALCHEMY_DATABASE_URL = "sqlite+pysqlite:///:memory:"
-
-engine = create_engine(
-    SQLALCHEMY_DATABASE_URL,
-    connect_args={"check_same_thread": False},
-    poolclass=StaticPool,
-)
-TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
-
-
-@pytest.fixture()
-def db():
-    Base.metadata.create_all(bind=engine)
-    session = TestingSessionLocal()
-    try:
-        yield session
-    finally:
-        session.close()
-        Base.metadata.drop_all(bind=engine)
-
-
-@pytest.fixture()
-def client(db):
-    def override_db_session():
-        try:
-            yield db
-        finally:
-            pass
-
-    app.dependency_overrides[db_session] = override_db_session
-    with TestClient(app) as test_client:
-        yield test_client
-    app.dependency_overrides.clear()
 
 
 def test_create_and_list_clients(client):
@@ -94,3 +51,17 @@ def test_update_and_delete_client(client, db):
 
     get_response = client.get(f"/api/clients/{record.id}")
     assert get_response.status_code == 404
+
+
+def test_employee_can_edit_but_not_delete_client(employee_client, db):
+    record = Client(first_name="Ana", last_name="Gomez", phone="+54 11 5555-3333", client_type="comprador")
+    db.add(record)
+    db.commit()
+
+    assert employee_client.patch(f"/api/clients/{record.id}", json={"notes": "Llamar"}).status_code == 200
+    assert employee_client.delete(f"/api/clients/{record.id}").status_code == 403
+
+
+def test_clients_require_authentication(anon_client):
+    assert anon_client.get("/api/clients").status_code == 401
+    assert anon_client.post("/api/clients", json={}).status_code == 401

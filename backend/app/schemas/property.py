@@ -1,59 +1,142 @@
 from datetime import datetime
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
+
+OperationType = Literal["venta", "alquiler", "alquiler_temporal"]
+PropertyType = Literal["departamento", "casa", "ph", "terreno", "local", "oficina"]
+PropertyStatus = Literal["disponible", "reservada", "vendida", "alquilada", "pausada"]
+Currency = Literal["USD", "ARS"]
+
+# Estados posibles según la operación: una propiedad en venta no puede quedar "alquilada".
+STATUS_BY_OPERATION: dict[str, tuple[str, ...]] = {
+    "venta": ("disponible", "reservada", "vendida", "pausada"),
+    "alquiler": ("disponible", "reservada", "alquilada", "pausada"),
+    "alquiler_temporal": ("disponible", "reservada", "alquilada", "pausada"),
+}
 
 
-PROPERTY_OPERATION_TYPES = ("venta", "alquiler", "alquiler_temporal")
-PROPERTY_TYPES = ("departamento", "casa", "ph", "terreno", "local", "oficina")
-PROPERTY_STATUSES = ("disponible", "reservada", "vendida", "alquilada", "pausada")
-CURRENCIES = ("USD", "ARS")
+def status_error(operation_type: str, status: str) -> str | None:
+    """Mensaje para el usuario si el estado no corresponde a la operación; None si está bien."""
+    if status in STATUS_BY_OPERATION[operation_type]:
+        return None
+    return "Ese estado no corresponde al tipo de operación"
 
 
 class PropertyBase(BaseModel):
-    title: str = Field(min_length=1, max_length=160)
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     address: str = Field(min_length=1, max_length=180)
     city: str = Field(default="Buenos Aires", min_length=1, max_length=80)
-    operation_type: str = Field(pattern="^(venta|alquiler|alquiler_temporal)$")
-    property_type: str = Field(pattern="^(departamento|casa|ph|terreno|local|oficina)$")
-    status: str = Field(default="disponible", pattern="^(disponible|reservada|vendida|alquilada|pausada)$")
+    operation_type: OperationType
+    property_type: PropertyType
+    status: PropertyStatus = "disponible"
     price: float | None = Field(default=None, ge=0)
-    currency: str = Field(default="USD", pattern="^(USD|ARS)$")
-    bedrooms: int | None = Field(default=None, ge=0)
-    bathrooms: int | None = Field(default=None, ge=0)
+    currency: Currency = "USD"
+    bedrooms: int | None = Field(default=None, ge=0, le=100)
+    bathrooms: int | None = Field(default=None, ge=0, le=100)
     area_m2: float | None = Field(default=None, ge=0)
-    description: str | None = None
+    description: str | None = Field(default=None, max_length=10_000)
 
 
 class PropertyCreate(PropertyBase):
-    pass
+    @field_validator("status")
+    @classmethod
+    def _status_matches_operation(cls, value: str, info: ValidationInfo) -> str:
+        # operation_type se declara antes que status: si es inválido ya tiene su propio error.
+        operation_type = info.data.get("operation_type")
+        if operation_type and (message := status_error(operation_type, value)):
+            raise ValueError(message)
+        return value
 
 
 class PropertyUpdate(BaseModel):
-    title: str | None = Field(default=None, min_length=1, max_length=160)
+    """Actualización parcial: solo se modifican los campos enviados."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     address: str | None = Field(default=None, min_length=1, max_length=180)
     city: str | None = Field(default=None, min_length=1, max_length=80)
-    operation_type: str | None = Field(default=None, pattern="^(venta|alquiler|alquiler_temporal)$")
-    property_type: str | None = Field(default=None, pattern="^(departamento|casa|ph|terreno|local|oficina)$")
-    status: str | None = Field(default=None, pattern="^(disponible|reservada|vendida|alquilada|pausada)$")
+    operation_type: OperationType | None = None
+    property_type: PropertyType | None = None
+    status: PropertyStatus | None = None
     price: float | None = Field(default=None, ge=0)
-    currency: str | None = Field(default=None, pattern="^(USD|ARS)$")
-    bedrooms: int | None = Field(default=None, ge=0)
-    bathrooms: int | None = Field(default=None, ge=0)
+    currency: Currency | None = None
+    bedrooms: int | None = Field(default=None, ge=0, le=100)
+    bathrooms: int | None = Field(default=None, ge=0, le=100)
     area_m2: float | None = Field(default=None, ge=0)
-    description: str | None = None
+    description: str | None = Field(default=None, max_length=10_000)
 
 
-class PropertyRead(PropertyBase):
+# Campos que no pueden quedar en null aunque PropertyUpdate los acepte como opcionales.
+REQUIRED_PROPERTY_FIELDS = {"address", "city", "operation_type", "property_type", "status", "currency"}
+
+
+class ImageUrls(BaseModel):
+    original: str
+    large: str
+    thumb: str
+
+
+class PropertyImageRead(BaseModel):
+    id: int
+    position: int
+    width: int
+    height: int
+    size_bytes: int
+    content_type: str
+    urls: ImageUrls
+
+
+class PropertyFields(BaseModel):
+    """Campos de una propiedad al leerla. Sin los límites de escritura de `PropertyBase`, para que
+    un dato guardado antes de un cambio de reglas no rompa el listado."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    address: str
+    city: str
+    operation_type: OperationType
+    property_type: PropertyType
+    status: PropertyStatus
+    price: float | None
+    currency: Currency
+    bedrooms: int | None
+    bathrooms: int | None
+    area_m2: float | None
+    description: str | None
+
+
+class PropertyOwner(BaseModel):
+    """Usuario que cargó la propiedad."""
+
     model_config = ConfigDict(from_attributes=True)
 
     id: int
-    cover_image_url: str | None
+    name: str
+
+
+class PropertySummary(PropertyFields):
+    """Fila del listado: solo la portada para no cargar toda la galería."""
+
+    id: int
+    created_by: PropertyOwner | None
+    cover: PropertyImageRead | None
+    image_count: int
     created_at: datetime
     updated_at: datetime
 
 
+class PropertyRead(PropertySummary):
+    images: list[PropertyImageRead]
+
+
 class PropertyListResponse(BaseModel):
-    items: list[PropertyRead]
+    items: list[PropertySummary]
     total: int
     page: int
     page_size: int
+
+
+class ImageOrderRequest(BaseModel):
+    image_ids: list[int] = Field(min_length=1)

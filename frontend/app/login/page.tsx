@@ -1,10 +1,32 @@
 "use client";
 
 import type { FormEvent } from "react";
-import { useState } from "react";
-import { signIn } from "next-auth/react";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { authenticate } from "./actions";
 
 export default function LoginPage() {
+  return (
+    <Suspense fallback={<main className="grid min-h-screen place-items-center" role="status">Cargando…</main>}>
+      <LoginForm />
+    </Suspense>
+  );
+}
+
+function getCallbackPath(value: string | null) {
+  if (value?.startsWith("/") && !value.startsWith("//")) {
+    const destination = new URL(value, window.location.origin);
+    if (destination.origin === window.location.origin) return destination.href;
+  }
+  return "/dashboard";
+}
+
+const connectionError = "El servidor no responde. Probá de nuevo en unos minutos.";
+
+function LoginForm() {
+  const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -15,28 +37,29 @@ export default function LoginPage() {
     setLoading(true);
     setError(null);
 
-    const result = await signIn("credentials", {
-      email,
-      password,
-      redirect: false,
-      callbackUrl: "/dashboard"
-    });
-
-    if (result?.error) {
-      setError("Credenciales invalidas.");
-      setLoading(false);
-      return;
+    try {
+      const callbackUrl = getCallbackPath(searchParams.get("callbackUrl"));
+      const result = await authenticate(email, password);
+      if (result === "invalid_credentials") {
+        setError("El email o la contraseña son incorrectos.");
+      } else if (result === "unavailable") {
+        setError(connectionError);
+      } else {
+        window.location.assign(callbackUrl);
+        return;
+      }
+    } catch {
+      setError(connectionError);
     }
-
-    window.location.href = "/dashboard";
+    setLoading(false);
   }
 
   return (
     <main className="flex min-h-screen items-center justify-center px-6">
-      <section className="w-full max-w-md rounded-3xl border border-white/10 bg-white/5 p-8 shadow-[0_30px_90px_rgba(0,0,0,0.45)] backdrop-blur">
+      <section className="w-full max-w-md rounded-3xl border border-white/10 bg-white/5 p-6 shadow-[0_30px_90px_rgba(0,0,0,0.45)] backdrop-blur sm:p-8">
         <img
           src="/assets/logo-zorba-white.png"
-          alt="Zorba Bienes Raices"
+          alt="Zorba Bienes Raíces"
           className="mb-8 w-56"
         />
         <p className="mb-2 text-xs uppercase tracking-[0.28em] text-stone-400">
@@ -47,31 +70,24 @@ export default function LoginPage() {
           Panel operativo para administrar clientes, propiedades, agenda y seguimiento.
         </p>
 
+        {searchParams.get("expired") === "1" && (
+          <p role="status" className="mb-4 rounded-2xl border border-amber-300/25 bg-amber-300/10 px-4 py-3 text-sm text-amber-100">
+            Tu sesión venció, ingresá de nuevo
+          </p>
+        )}
         <form className="space-y-4" onSubmit={handleSubmit}>
-          <input
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            type="email"
-            placeholder="Email"
-            className="w-full rounded-2xl border border-white/10 bg-black/30 px-4 py-3 outline-none transition focus:border-white/30"
-            required
-          />
-          <input
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            type="password"
-            placeholder="Contraseña"
-            className="w-full rounded-2xl border border-white/10 bg-black/30 px-4 py-3 outline-none transition focus:border-white/30"
-            required
-          />
-          {error ? <p className="text-sm text-red-300">{error}</p> : null}
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full rounded-2xl bg-white px-4 py-3 font-medium text-slate-950 transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-70"
-          >
+          <label className="grid gap-2 text-sm">
+            Email
+            <Input value={email} onChange={(event) => setEmail(event.target.value)} type="email" autoComplete="username" className="text-base" required />
+          </label>
+          <label className="grid gap-2 text-sm">
+            Contraseña
+            <Input value={password} onChange={(event) => setPassword(event.target.value)} type="password" autoComplete="current-password" className="text-base" required />
+          </label>
+          {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
+          <Button type="submit" disabled={loading} className="min-h-11 w-full disabled:opacity-70">
             {loading ? "Ingresando..." : "Entrar"}
-          </button>
+          </Button>
         </form>
       </section>
     </main>

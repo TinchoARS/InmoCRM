@@ -1,0 +1,91 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, Pencil, Trash2 } from "lucide-react";
+import { useCurrentUser } from "@/components/current-user";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { ApiError } from "@/lib/http";
+import { deleteProperty, fetchProperty } from "@/lib/properties-api";
+import {
+  PROPERTY_OPERATION_LABELS, PROPERTY_STATUS_LABELS, PROPERTY_TYPE_LABELS,
+  type PropertyDetail, type PropertyImage
+} from "@/types/property";
+import { DeleteConfirmation } from "./delete-confirmation";
+import { PropertyFormDialog } from "./property-form-dialog";
+import { PropertyGallery } from "./property-gallery";
+
+export function PropertyDetailPanel({ id }: { id: number }) {
+  const router = useRouter();
+  const { isAdmin } = useCurrentUser();
+  const [property, setProperty] = useState<PropertyDetail | null>(null);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [galleryBusy, setGalleryBusy] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setError("");
+    fetchProperty(id).then(data => {
+      if (active) setProperty(data);
+    }).catch(cause => {
+      if (active) setError(cause instanceof ApiError ? cause.message : "No se pudo cargar la propiedad.");
+    });
+    return () => { active = false; };
+  }, [id, attempt]);
+
+  function updateImages(images: PropertyImage[]) {
+    setProperty(current => current && ({ ...current, images, image_count: images.length, cover: images[0] ?? null }));
+  }
+
+  return (
+    <>
+      <Link href="/dashboard/propiedades" className="inline-flex min-h-11 items-center gap-2 text-sm text-stone-300 hover:text-white">
+        <ArrowLeft size={16} />Volver a propiedades
+      </Link>
+      {error ? <Card className="space-y-3 p-5">
+        <p role="alert" className="text-red-300">{error}</p>
+        <Button variant="secondary" onClick={() => setAttempt(value => value + 1)}>Reintentar</Button>
+      </Card> : !property ? <p role="status" className="text-stone-400">Cargando propiedad…</p> : (
+        <div className="space-y-6 pb-[calc(4.5rem_+_env(safe-area-inset-bottom))] sm:pb-0">
+          <Card className="space-y-5 break-words p-5 sm:p-6">
+            <div className="space-y-2">
+              <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{property.address}</h1>
+              <p className="text-stone-400">{PROPERTY_TYPE_LABELS[property.property_type]} · {PROPERTY_OPERATION_LABELS[property.operation_type]} · {property.city}</p>
+              <p className="text-sm text-stone-400">{property.created_by ? `Cargada por ${property.created_by.name}` : "Cargada por: sin dato"}</p>
+              <Badge>{PROPERTY_STATUS_LABELS[property.status]}</Badge>
+            </div>
+            <dl className="grid grid-cols-2 gap-4 border-y border-white/10 py-4 sm:grid-cols-4">
+              {[
+                ["Precio", property.price === null ? "Sin precio" : `${property.currency} ${property.price.toLocaleString("es-AR")}`],
+                ["Superficie", property.area_m2 === null ? "Sin indicar" : `${property.area_m2.toLocaleString("es-AR")} m²`],
+                ["Dormitorios", property.bedrooms ?? "Sin indicar"],
+                ["Baños", property.bathrooms ?? "Sin indicar"]
+              ].map(([label, value]) => <div key={label}><dt className="text-xs text-stone-400">{label}</dt><dd className="mt-1 font-medium">{value}</dd></div>)}
+            </dl>
+            {property.description && <p className="whitespace-pre-line text-sm leading-6 text-stone-300">{property.description}</p>}
+            <div className="fixed inset-x-0 bottom-0 z-20 flex gap-2 border-t border-white/10 bg-[#10151b] px-4 pt-3 pb-[max(.75rem,env(safe-area-inset-bottom))] sm:static sm:border-0 sm:bg-transparent sm:p-0">
+              <Button disabled={galleryBusy} className="min-h-11 flex-1 gap-2 disabled:opacity-45 sm:flex-none" onClick={() => setEditing(true)}><Pencil size={16} />Editar</Button>
+              {isAdmin && <Button variant="ghost" disabled={galleryBusy} className="min-h-11 gap-2 px-3 text-red-200 disabled:opacity-45" onClick={() => setDeleting(true)}><Trash2 size={16} />Eliminar propiedad</Button>}
+            </div>
+          </Card>
+          <PropertyGallery id={id} address={property.address} images={property.images} onImages={updateImages} busy={galleryBusy} onBusy={setGalleryBusy} />
+          {editing && <PropertyFormDialog property={property} onClose={() => setEditing(false)} onSaved={saved => {
+            setProperty(saved);
+            setEditing(false);
+          }} />}
+          {isAdmin && deleting && <DeleteConfirmation title="¿Eliminar la propiedad?" description={`Se eliminará «${property.address}» junto con todas sus fotos. Esta acción es definitiva.`}
+            onClose={() => setDeleting(false)} onConfirm={async () => {
+              await deleteProperty(id);
+              router.replace("/dashboard/propiedades");
+            }} />}
+        </div>
+      )}
+    </>
+  );
+}

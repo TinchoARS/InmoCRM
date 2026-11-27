@@ -1,130 +1,153 @@
-from pathlib import Path
+import logging
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import db_session
-from app.models.property import Property
-from app.schemas.property import PropertyListResponse, PropertyRead
+from app.api.deps import db_session, get_current_user, require_admin
+from app.core.config import settings
+from app.models.property import Property, PropertyImage
+from app.models.user import User
+from app.schemas.property import (
+    REQUIRED_PROPERTY_FIELDS,
+    ImageOrderRequest,
+    ImageUrls,
+    OperationType,
+    PropertyCreate,
+    PropertyFields,
+    PropertyImageRead,
+    PropertyListResponse,
+    PropertyRead,
+    PropertyStatus,
+    PropertySummary,
+    PropertyType,
+    PropertyUpdate,
+    status_error,
+)
+from app.services.images import ImageProcessingError, process_image
+from app.services.storage import Storage, get_storage
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-UPLOAD_DIR = Path(__file__).resolve().parents[3] / "uploads" / "properties"
-ALLOWED_IMAGE_TYPES = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
+READ_CHUNK = 1024 * 1024
 
 
-def _save_cover_image(image: UploadFile | None) -> str | None:
-    if image is None or not image.filename:
-        return None
-
-    extension = ALLOWED_IMAGE_TYPES.get(image.content_type or "")
-    if extension is None:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="La imagen debe ser JPG, PNG o WEBP",
-        )
-
-    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-    filename = f"{uuid4().hex}{extension}"
-    destination = UPLOAD_DIR / filename
-
-    with destination.open("wb") as buffer:
-        buffer.write(image.file.read())
-
-    return f"/uploads/properties/{filename}"
+# ---------------------------------------------------------------------------
+# Serialización
+# ---------------------------------------------------------------------------
 
 
-def _property_payload(
-    *,
-    title: str,
-    address: str,
-    city: str,
-    operation_type: str,
-    property_type: str,
-    status_value: str,
-    price: float | None,
-    currency: str,
-    bedrooms: int | None,
-    bathrooms: int | None,
-    area_m2: float | None,
-    description: str | None,
-) -> dict[str, object | None]:
+def _image_read(image: PropertyImage, storage: Storage) -> PropertyImageRead:
+    return PropertyImageRead(
+        id=image.id,
+        position=image.position,
+        width=image.width,
+        height=image.height,
+        size_bytes=image.size_bytes,
+        content_type=image.content_type,
+        urls=ImageUrls(
+            original=storage.url(image.original_key),
+            large=storage.url(image.large_key),
+            thumb=storage.url(image.thumb_key),
+        ),
+    )
+
+
+def _summary_fields(item: Property, storage: Storage) -> dict:
+    fields = PropertyFields.model_validate(item).model_dump()
     return {
-        "title": title.strip(),
-        "address": address.strip(),
-        "city": city.strip(),
-        "operation_type": operation_type,
-        "property_type": property_type,
-        "status": status_value,
-        "price": price,
-        "currency": currency,
-        "bedrooms": bedrooms,
-        "bathrooms": bathrooms,
-        "area_m2": area_m2,
-        "description": description.strip() if description else None,
+        **fields,
+        "id": item.id,
+        "created_by": item.created_by,
+        "cover": _image_read(item.images[0], storage) if item.images else None,
+        "image_count": len(item.images),
+        "created_at": item.created_at,
+        "updated_at": item.updated_at,
     }
 
 
-def _apply_filters(
-    query,
-    *,
-    q: str | None,
-    status_value: str | None,
-    operation_type: str | None,
-    property_type: str | None,
-):
-    if q:
-        term = f"%{q.strip()}%"
-        query = query.where(
-            or_(
-                Property.title.ilike(term),
-                Property.address.ilike(term),
-                Property.city.ilike(term),
-            )
-        )
+def _property_read(item: Property, storage: Storage) -> PropertyRead:
+    return PropertyRead(
+        **_summary_fields(item, storage),
+        images=[_image_read(image, storage) for image in item.images],
+    )
 
-    if status_value:
-        query = query.where(Property.status == status_value)
 
-    if operation_type:
-        query = query.where(Property.operation_type == operation_type)
+def _get_property_or_404(db: Session, property_id: int, *, lock: bool = False) -> Property:
+    """Con `lock=True` bloquea la fila (Postgres) hasta el commit: serializa los cambios de la
+    galería de una misma propiedad (límite de fotos, posiciones y portada)."""
+    item = db.get(Property, property_id, with_for_update=lock)
+    if item is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Propiedad no encontrada")
+    return item
 
-    if property_type:
-        query = query.where(Property.property_type == property_type)
 
-    return query
+def _delete_files(storage: Storage, keys: list[str]) -> None:
+    """Borra archivos del storage sin cortar la request si alguno falla."""
+    for key in keys:
+        try:
+            storage.delete(key)
+        except Exception:  # noqa: BLE001 - un archivo huérfano no debe romper la operación
+            logger.exception("No se pudo borrar %s del storage", key)
+
+
+# ---------------------------------------------------------------------------
+# Propiedades
+# ---------------------------------------------------------------------------
 
 
 @router.get("", response_model=PropertyListResponse)
 def list_properties(
     db: Session = Depends(db_session),
-    q: str | None = Query(default=None, description="Buscar por título, dirección o ciudad"),
-    status_value: str | None = Query(default=None, alias="status"),
-    operation_type: str | None = Query(default=None),
-    property_type: str | None = Query(default=None),
+    storage: Storage = Depends(get_storage),
+    q: str | None = Query(default=None, max_length=100, description="Buscar por dirección, ciudad o descripción"),
+    status_value: PropertyStatus | None = Query(default=None, alias="status"),
+    operation_type: OperationType | None = Query(default=None),
+    property_type: PropertyType | None = Query(default=None),
+    bedrooms_min: int | None = Query(default=None, ge=0, le=100, description="Dormitorios, como mínimo"),
+    bathrooms_min: int | None = Query(default=None, ge=0, le=100, description="Baños, como mínimo"),
+    area_min: float | None = Query(default=None, ge=0, description="Superficie mínima en m²"),
+    area_max: float | None = Query(default=None, ge=0, description="Superficie máxima en m²"),
+    created_by: int | None = Query(default=None, description="Id del usuario que la cargó"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
 ) -> PropertyListResponse:
-    base_query = select(Property)
-    filtered_query = _apply_filters(
-        base_query,
-        q=q,
-        status_value=status_value,
-        operation_type=operation_type,
-        property_type=property_type,
-    )
+    query = select(Property)
+    if q and q.strip():
+        term = f"%{q.strip()}%"
+        query = query.where(
+            or_(Property.address.ilike(term), Property.city.ilike(term), Property.description.ilike(term))
+        )
+    if status_value:
+        query = query.where(Property.status == status_value)
+    if operation_type:
+        query = query.where(Property.operation_type == operation_type)
+    if property_type:
+        query = query.where(Property.property_type == property_type)
+    # Las propiedades sin el dato cargado quedan afuera cuando se filtra por ese dato.
+    if bedrooms_min is not None:
+        query = query.where(Property.bedrooms >= bedrooms_min)
+    if bathrooms_min is not None:
+        query = query.where(Property.bathrooms >= bathrooms_min)
+    if area_min is not None:
+        query = query.where(Property.area_m2 >= area_min)
+    if area_max is not None:
+        query = query.where(Property.area_m2 <= area_max)
+    if created_by is not None:
+        query = query.where(Property.created_by_id == created_by)
 
-    total = db.scalar(select(func.count()).select_from(filtered_query.subquery())) or 0
+    total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
     items = db.scalars(
-        filtered_query.order_by(Property.created_at.desc())
+        query.order_by(Property.created_at.desc(), Property.id.desc())
         .offset((page - 1) * page_size)
         .limit(page_size)
     ).all()
 
     return PropertyListResponse(
-        items=[PropertyRead.model_validate(item) for item in items],
+        items=[PropertySummary(**_summary_fields(item, storage)) for item in items],
         total=total,
         page=page,
         page_size=page_size,
@@ -133,106 +156,214 @@ def list_properties(
 
 @router.post("", response_model=PropertyRead, status_code=status.HTTP_201_CREATED)
 def create_property(
-    title: str = Form(...),
-    address: str = Form(...),
-    city: str = Form("Buenos Aires"),
-    operation_type: str = Form(...),
-    property_type: str = Form(...),
-    status_value: str = Form("disponible", alias="status"),
-    price: float | None = Form(None),
-    currency: str = Form("USD"),
-    bedrooms: int | None = Form(None),
-    bathrooms: int | None = Form(None),
-    area_m2: float | None = Form(None),
-    description: str | None = Form(None),
-    cover_image: UploadFile | None = File(None),
+    payload: PropertyCreate,
     db: Session = Depends(db_session),
+    storage: Storage = Depends(get_storage),
+    current_user: User = Depends(get_current_user),
 ) -> PropertyRead:
-    property_item = Property(
-        **_property_payload(
-            title=title,
-            address=address,
-            city=city,
-            operation_type=operation_type,
-            property_type=property_type,
-            status_value=status_value,
-            price=price,
-            currency=currency,
-            bedrooms=bedrooms,
-            bathrooms=bathrooms,
-            area_m2=area_m2,
-            description=description,
-        ),
-        cover_image_url=_save_cover_image(cover_image),
-    )
-    db.add(property_item)
+    item = Property(**payload.model_dump(), created_by_id=current_user.id)
+    db.add(item)
     db.commit()
-    db.refresh(property_item)
-    return PropertyRead.model_validate(property_item)
+    db.refresh(item)
+    return _property_read(item, storage)
 
 
 @router.get("/{property_id}", response_model=PropertyRead)
-def get_property(property_id: int, db: Session = Depends(db_session)) -> PropertyRead:
-    property_item = db.get(Property, property_id)
-    if property_item is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Propiedad no encontrada")
-    return PropertyRead.model_validate(property_item)
+def get_property(
+    property_id: int, db: Session = Depends(db_session), storage: Storage = Depends(get_storage)
+) -> PropertyRead:
+    return _property_read(_get_property_or_404(db, property_id), storage)
 
 
 @router.patch("/{property_id}", response_model=PropertyRead)
 def update_property(
     property_id: int,
-    title: str = Form(...),
-    address: str = Form(...),
-    city: str = Form("Buenos Aires"),
-    operation_type: str = Form(...),
-    property_type: str = Form(...),
-    status_value: str = Form("disponible", alias="status"),
-    price: float | None = Form(None),
-    currency: str = Form("USD"),
-    bedrooms: int | None = Form(None),
-    bathrooms: int | None = Form(None),
-    area_m2: float | None = Form(None),
-    description: str | None = Form(None),
-    cover_image: UploadFile | None = File(None),
+    payload: PropertyUpdate,
     db: Session = Depends(db_session),
+    storage: Storage = Depends(get_storage),
 ) -> PropertyRead:
-    property_item = db.get(Property, property_id)
-    if property_item is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Propiedad no encontrada")
+    item = _get_property_or_404(db, property_id)
+    changes = payload.model_dump(exclude_unset=True)
 
-    updates = _property_payload(
-        title=title,
-        address=address,
-        city=city,
-        operation_type=operation_type,
-        property_type=property_type,
-        status_value=status_value,
-        price=price,
-        currency=currency,
-        bedrooms=bedrooms,
-        bathrooms=bathrooms,
-        area_m2=area_m2,
-        description=description,
-    )
-    for field, value in updates.items():
-        setattr(property_item, field, value)
+    null_required = sorted(field for field in REQUIRED_PROPERTY_FIELDS if field in changes and changes[field] is None)
+    if null_required:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=[
+                {"loc": ["body", field], "msg": "Este campo es obligatorio", "type": "missing"}
+                for field in null_required
+            ],
+        )
 
-    cover_image_url = _save_cover_image(cover_image)
-    if cover_image_url:
-        property_item.cover_image_url = cover_image_url
+    operation_type = changes.get("operation_type", item.operation_type)
+    new_status = changes.get("status", item.status)
+    if message := status_error(operation_type, new_status):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=[{"loc": ["body", "status"], "msg": message, "type": "value_error"}],
+        )
 
-    db.add(property_item)
+    for field, value in changes.items():
+        setattr(item, field, value)
     db.commit()
-    db.refresh(property_item)
-    return PropertyRead.model_validate(property_item)
+    db.refresh(item)
+    return _property_read(item, storage)
 
 
-@router.delete("/{property_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_property(property_id: int, db: Session = Depends(db_session)) -> None:
-    property_item = db.get(Property, property_id)
-    if property_item is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Propiedad no encontrada")
-
-    db.delete(property_item)
+@router.delete("/{property_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(require_admin)])
+def delete_property(
+    property_id: int, db: Session = Depends(db_session), storage: Storage = Depends(get_storage)
+) -> None:
+    item = _get_property_or_404(db, property_id)
+    keys = [key for image in item.images for key in image.storage_keys()]
+    db.delete(item)
     db.commit()
+    _delete_files(storage, keys)
+
+
+# ---------------------------------------------------------------------------
+# Galería
+# ---------------------------------------------------------------------------
+
+
+def _read_limited(upload: UploadFile, max_bytes: int) -> bytes:
+    chunks, total = [], 0
+    while chunk := upload.file.read(READ_CHUNK):
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail=f"'{upload.filename}' supera el máximo de {settings.max_image_mb} MB",
+            )
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+@router.post("/{property_id}/images", response_model=list[PropertyImageRead], status_code=status.HTTP_201_CREATED)
+def upload_images(
+    property_id: int,
+    files: list[UploadFile] = File(..., description="Una o más fotos (JPG, PNG, WEBP o HEIC)"),
+    db: Session = Depends(db_session),
+    storage: Storage = Depends(get_storage),
+) -> list[PropertyImageRead]:
+    item = _get_property_or_404(db, property_id, lock=True)
+
+    if len(files) > settings.max_images_per_upload:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Podés subir hasta {settings.max_images_per_upload} fotos por vez",
+        )
+    if len(item.images) + len(files) > settings.max_images_per_property:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Una propiedad admite hasta {settings.max_images_per_property} fotos",
+        )
+
+    # Se procesa y guarda de a una foto (la memoria no crece con la tanda). Si cualquiera falla,
+    # se deshace la transacción y se borra del storage lo ya subido: todo o nada.
+    max_bytes = settings.max_image_mb * 1024 * 1024
+    next_position = (item.images[-1].position + 1) if item.images else 0
+    saved_keys: list[str] = []
+    try:
+        for offset, upload in enumerate(files):
+            try:
+                result = process_image(_read_limited(upload, max_bytes))
+            except ImageProcessingError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST, detail=f"'{upload.filename}': {exc}"
+                ) from exc
+            prefix = f"properties/{item.id}/{uuid4().hex}"
+            keys = {
+                "original": f"{prefix}/original.{result.original_ext}",
+                "large": f"{prefix}/large.webp",
+                "thumb": f"{prefix}/thumb.webp",
+            }
+            storage.save(keys["original"], result.original, result.original_content_type)
+            saved_keys.append(keys["original"])
+            for name in ("large", "thumb"):
+                storage.save(keys[name], result.variants[name], "image/webp")
+                saved_keys.append(keys[name])
+
+            db.add(
+                PropertyImage(
+                    property_id=item.id,
+                    position=next_position + offset,
+                    original_key=keys["original"],
+                    large_key=keys["large"],
+                    thumb_key=keys["thumb"],
+                    content_type=result.original_content_type,
+                    size_bytes=len(result.original),
+                    width=result.width,
+                    height=result.height,
+                )
+            )
+        db.commit()
+    except Exception:
+        db.rollback()
+        _delete_files(storage, saved_keys)
+        raise
+
+    db.refresh(item)
+    return [_image_read(image, storage) for image in item.images]
+
+
+@router.put("/{property_id}/images/order", response_model=list[PropertyImageRead])
+def reorder_images(
+    property_id: int,
+    payload: ImageOrderRequest,
+    db: Session = Depends(db_session),
+    storage: Storage = Depends(get_storage),
+) -> list[PropertyImageRead]:
+    """Recibe todos los ids de la galería en el orden deseado. El primero queda como portada."""
+    item = _get_property_or_404(db, property_id, lock=True)
+    by_id = {image.id: image for image in item.images}
+    if sorted(payload.image_ids) != sorted(by_id):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Hay que enviar todos los ids de la galería, sin repetir",
+        )
+
+    for position, image_id in enumerate(payload.image_ids):
+        by_id[image_id].position = position
+    db.commit()
+    db.refresh(item)
+    return [_image_read(image, storage) for image in item.images]
+
+
+@router.post("/{property_id}/images/{image_id}/cover", response_model=list[PropertyImageRead])
+def set_cover_image(
+    property_id: int,
+    image_id: int,
+    db: Session = Depends(db_session),
+    storage: Storage = Depends(get_storage),
+) -> list[PropertyImageRead]:
+    item = _get_property_or_404(db, property_id, lock=True)
+    if image_id not in {image.id for image in item.images}:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Foto no encontrada")
+
+    ordered = sorted(item.images, key=lambda image: (image.id != image_id, image.position))
+    for position, image in enumerate(ordered):
+        image.position = position
+    db.commit()
+    db.refresh(item)
+    return [_image_read(image, storage) for image in item.images]
+
+
+@router.delete("/{property_id}/images/{image_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_image(
+    property_id: int,
+    image_id: int,
+    db: Session = Depends(db_session),
+    storage: Storage = Depends(get_storage),
+) -> None:
+    item = _get_property_or_404(db, property_id, lock=True)
+    image = next((image for image in item.images if image.id == image_id), None)
+    if image is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Foto no encontrada")
+
+    keys = image.storage_keys()
+    item.images.remove(image)
+    for position, remaining in enumerate(item.images):
+        remaining.position = position
+    db.commit()
+    _delete_files(storage, keys)

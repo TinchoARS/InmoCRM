@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import db_session
+from app.api.deps import db_session, require_admin
 from app.models.client import Client
 from app.schemas.client import ClientCreate, ClientListResponse, ClientRead, ClientUpdate
 
@@ -105,7 +105,7 @@ def update_client(
     return ClientRead.model_validate(client)
 
 
-@router.delete("/{client_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{client_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(require_admin)])
 def delete_client(client_id: int, db: Session = Depends(db_session)) -> None:
     client = db.get(Client, client_id)
     if client is None:
