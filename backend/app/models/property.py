@@ -36,7 +36,13 @@ class Property(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
 
+    # Propietario: un cliente de tipo "propietario". Si se borra el cliente queda en null.
+    owner_client_id: Mapped[int | None] = mapped_column(
+        ForeignKey("clients.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+
     created_by: Mapped["User | None"] = relationship(lazy="joined")
+    owner_client = relationship("Client", lazy="joined", back_populates="owned_properties")
 
     # La portada es la imagen con menor `position`.
     images: Mapped[list["PropertyImage"]] = relationship(

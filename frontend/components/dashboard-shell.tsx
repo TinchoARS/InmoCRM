@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { CalendarDays, Search } from "lucide-react";
+import { formatDay, formatTime } from "@/components/crm/format";
 import type { DashboardSnapshot } from "@/lib/api";
 
 export function DashboardShell({ snapshot }: { snapshot: DashboardSnapshot | null }) {
@@ -7,7 +8,7 @@ export function DashboardShell({ snapshot }: { snapshot: DashboardSnapshot | nul
     clients: 0,
     properties: 0,
     my_properties: 0,
-    requests: 0,
+    pending_proposals: 0,
     agenda: 0
   };
 
@@ -17,7 +18,7 @@ export function DashboardShell({ snapshot }: { snapshot: DashboardSnapshot | nul
     <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,380px)] xl:grid-rows-[auto_1fr]">
       <label className="flex min-h-14 min-w-0 items-center gap-3 self-start rounded-full border border-white/50 bg-white px-4 text-slate-950 shadow-[0_24px_70px_rgba(0,0,0,0.35)] focus-within:ring-2 focus-within:ring-white/60 sm:px-6">
         <Search size={19} aria-hidden="true" className="shrink-0 text-slate-500" />
-        <span className="sr-only">Buscar clientes, propiedades o solicitudes</span>
+        <span className="sr-only">Buscar clientes o propiedades</span>
         <input
           type="search"
           placeholder="Buscar en el CRM"
@@ -30,8 +31,8 @@ export function DashboardShell({ snapshot }: { snapshot: DashboardSnapshot | nul
           ["Clientes", summary.clients, "/dashboard/clientes"],
           ["Propiedades", summary.properties, "/dashboard/propiedades"],
           ["Mis propiedades", summary.my_properties, "/dashboard/propiedades?mias=1"],
-          ["Solicitudes", summary.requests, null],
-          ["Agenda", summary.agenda, null]
+          ["Propuestas pendientes", summary.pending_proposals, null],
+          ["Agenda", summary.agenda, "/dashboard/agenda"]
         ] as const).map(([label, value, href]) => (
           <article key={label} className="min-w-0 rounded-3xl border border-white/10 bg-white/5 px-3 pb-4 pt-2 sm:px-5">
             <div className="flex min-h-11 items-center justify-between gap-1">
@@ -60,23 +61,20 @@ export function DashboardShell({ snapshot }: { snapshot: DashboardSnapshot | nul
               <p>No tenés visitas agendadas.</p>
               <p className="text-stone-400">Se va a sincronizar con tu Google Calendar.</p>
             </div>
-          ) : agenda.map((item) => (
-            <div key={`${item.title}-${item.time}`} className="rounded-2xl border border-white/10 bg-white/5 p-4">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0 [overflow-wrap:anywhere]">
-                  <p className="font-medium">{item.title}</p>
-                  <p className="mt-1 text-sm text-stone-400">
-                    {item.client} - {item.property}
-                  </p>
-                </div>
-                <span className="rounded-full bg-white/10 px-3 py-1 text-xs text-stone-300">
-                  {item.time}
-                </span>
-              </div>
-              <p className="mt-3 break-words text-sm text-stone-400">{item.status}</p>
-            </div>
+          ) : agenda.map(visit => (
+            <Link key={visit.id} href={`/dashboard/clientes/${visit.client.id}`}
+              className="grid min-h-11 min-w-0 gap-1 rounded-2xl border border-white/10 bg-white/5 p-4 [overflow-wrap:anywhere] hover:bg-white/10">
+              <time dateTime={visit.scheduled_at} className="text-sm tabular-nums text-stone-300">
+                {formatDay(visit.scheduled_at)} · {formatTime(visit.scheduled_at)}
+              </time>
+              <span className="font-medium">{visit.client.name}</span>
+              <span className="text-sm text-stone-400">{visit.property.address}</span>
+            </Link>
           ))}
         </div>
+        <Link href="/dashboard/agenda" className="mt-2 inline-flex min-h-11 items-center rounded-xl px-2 text-sm font-medium text-stone-200 hover:bg-white/10">
+          Ver agenda
+        </Link>
       </article>
     </div>
   );

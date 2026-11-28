@@ -1,12 +1,6 @@
 from pydantic import BaseModel
 
-
-class DashboardAgendaItem(BaseModel):
-    title: str
-    time: str
-    client: str
-    property: str
-    status: str
+from app.schemas.crm import VisitRead
 
 
 class DashboardSummary(BaseModel):
@@ -14,11 +8,13 @@ class DashboardSummary(BaseModel):
     properties: int
     # Propiedades cargadas por el usuario que consulta.
     my_properties: int
-    requests: int
+    # Propuestas pendientes o en contraoferta (de todo el equipo).
+    pending_proposals: int
+    # Visitas programadas del usuario desde hoy en adelante.
     agenda: int
 
 
 class DashboardSnapshot(BaseModel):
     summary: DashboardSummary
-    # Agenda personal del usuario que consulta. Vacía hasta la semana 5 (Google Calendar).
-    agenda: list[DashboardAgendaItem]
+    # Próximas visitas programadas del usuario que consulta (hasta 5), desde hoy.
+    agenda: list[VisitRead]

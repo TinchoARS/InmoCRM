@@ -1,3 +1,4 @@
+import type { Visit } from "@/types/crm";
 import { redirect } from "next/navigation";
 import { backendFetch } from "@/lib/server/backend";
 
@@ -7,17 +8,13 @@ export type DashboardSnapshot = {
     properties: number;
     /** Propiedades cargadas por el usuario de la sesión. */
     my_properties: number;
-    requests: number;
+    /** Propuestas pendientes o en contraoferta, de todo el equipo. */
+    pending_proposals: number;
+    /** Visitas programadas del usuario desde hoy. */
     agenda: number;
   };
-  /** Agenda personal del usuario de la sesión. Vacía hasta la semana 5 (Google Calendar). */
-  agenda: Array<{
-    title: string;
-    time: string;
-    client: string;
-    property: string;
-    status: string;
-  }>;
+  /** Próximas visitas programadas del usuario de la sesión (hasta 5), desde hoy. */
+  agenda: Visit[];
 };
 
 /**

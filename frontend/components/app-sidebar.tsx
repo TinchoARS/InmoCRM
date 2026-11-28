@@ -14,8 +14,7 @@ const NAV_ITEMS = [
   { label: "Dashboard", href: "/dashboard" },
   { label: "Clientes", href: "/dashboard/clientes" },
   { label: "Propiedades", href: "/dashboard/propiedades" },
-  { label: "Solicitudes", href: "/dashboard", disabled: true },
-  { label: "Agenda", href: "/dashboard", disabled: true }
+  { label: "Agenda", href: "/dashboard/agenda" }
 ] as const;
 
 export function AppSidebar() {
@@ -80,17 +79,6 @@ export function AppSidebar() {
         {navItems.map((item) => {
           const isActive = pathname === item.href ||
             (item.href !== "/dashboard" && pathname.startsWith(`${item.href}/`));
-
-          if ("disabled" in item && item.disabled) {
-            return (
-              <span
-                key={item.label}
-                className="cursor-not-allowed rounded-2xl border border-transparent px-4 py-3 text-stone-500"
-              >
-                {item.label}
-              </span>
-            );
-          }
 
           return (
             <Link

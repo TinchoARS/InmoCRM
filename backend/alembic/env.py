@@ -6,6 +6,7 @@ from alembic import context
 from app.core.config import settings
 from app.db.base import Base
 from app.models.client import Client
+from app.models.crm import Activity, Interest, Proposal, Visit  # noqa: F401
 from app.models.property import Property
 from app.models.user import User
 

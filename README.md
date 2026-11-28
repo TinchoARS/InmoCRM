@@ -23,8 +23,8 @@ Contexto para agentes y convenciones: [`AGENTS.md`](AGENTS.md). Orquestación y 
 |---|---|---|
 | 1 | Infraestructura, login y dashboard básico | Hecha |
 | 2 | Clientes: CRUD, búsqueda, filtros y paginación | Hecha |
-| 3 | Propiedades con galería de fotos, storage intercambiable, usuarios y roles, tests | En revisión |
-| 4 | Relación cliente-propiedad e historial de actividades | Pendiente |
+| 3 | Propiedades con galería de fotos, storage intercambiable, usuarios y roles, tests | Hecha |
+| 4 | Relación cliente-propiedad, dueño de clientes y propietarios | Hecha |
 | 5 | Agenda de visitas con Google Calendar | Pendiente |
 | 6 | Pulido mobile y UX, permisos finos, tests de punta a punta | Pendiente |
 
@@ -45,7 +45,7 @@ cp .env.example .env                       # completar SECRET_KEY (obligatoria, 
                                            # openssl rand -hex 32) y ADMIN_PASSWORD
 .venv/Scripts/python -m alembic upgrade head
 .venv/Scripts/python -m app.cli create-admin   # crea el primer admin (idempotente)
-.venv/Scripts/python -m app.cli seed-demo     # opcional: propiedades de ejemplo
+.venv/Scripts/python -m app.cli seed-demo     # opcional: propiedades, clientes, intereses, visitas, propuestas y notas de ejemplo
 .venv/Scripts/python -m uvicorn app.main:app --reload --port 8000
 
 # 3. Frontend (http://localhost:3000)
@@ -77,14 +77,21 @@ Documentación completa en `http://localhost:8000/docs`.
 | `GET /api/auth/me` | todos | |
 | `GET /api/dashboard` | todos | Resumen y agenda personal del usuario (la agenda se llena en la semana 5) |
 | `GET/POST /api/users`, `PATCH /api/users/{id}` | admin | El admin no puede desactivarse ni quitarse el rol. Cambiar la contraseña cierra las sesiones abiertas de ese usuario. Se puede cambiar el email (409 si ya existe) |
-| `GET/POST /api/clients`, `GET/PATCH /api/clients/{id}` | todos | Filtros `q`, `status`, `client_type`, `source`, `page` |
-| `DELETE /api/clients/{id}` | admin | |
+| `GET/POST /api/clients`, `GET/PATCH /api/clients/{id}` | todos | Filtros `q`, `status`, `client_type`, `source`, `page`. Listado acepta `scope=mine|all` (all solo admin) |
+| `PUT /api/clients/{id}/shares` | dueño o admin | Comparte el cliente con compañeros (lista completa de `user_ids`) |
+| `DELETE /api/clients/{id}` | dueño o admin | Borra también sus intereses, visitas y propuestas (el historial queda) |
 | `GET/POST /api/properties`, `GET/PATCH /api/properties/{id}` | todos | JSON. Filtros `q`, `operation_type`, `status`, `property_type`, `bedrooms_min`, `bathrooms_min`, `area_min`, `area_max`, `created_by`, `page`. El estado tiene que corresponder a la operación. Cada propiedad informa quién la cargó (`created_by`) |
 | `DELETE /api/properties/{id}` | admin | Borra también sus fotos |
 | `POST /api/properties/{id}/images` | todos | Multipart, campo `files` (hasta 20 por vez, 25 MB c/u, 60 por propiedad). Máximo 95 MB por envío; el frontend arma tandas de hasta 90 MB |
 | `PUT /api/properties/{id}/images/order` | todos | `{ "image_ids": [...] }` con todos los ids; el primero es la portada |
 | `POST /api/properties/{id}/images/{image_id}/cover` | todos | |
 | `DELETE /api/properties/{id}/images/{image_id}` | todos | |
+| `GET/POST /api/interests` (filtros `client_id`, `property_id`) | todos | PATCH/DELETE `/api/interests/{id}`. Un interés por cliente y propiedad (409 si se repite) |
+| `GET/POST /api/visits` (filtros `client_id`, `property_id`, `assigned_to`, `status`, `date_from`, `date_to`, `order`) | todos | GET/PATCH `/api/visits/{id}`. DELETE solo admin |
+| `GET/POST /api/proposals` (filtros `client_id`, `property_id`, `status`) | todos | PATCH `/api/proposals/{id}`. DELETE solo admin |
+| `GET/POST /api/activities` (filtros `client_id`, `property_id`, `user_id`, `kind`) | todos | DELETE `/api/activities/{id}` (solo manuales, autor o admin) |
+| `GET /api/users/options` | todos | Usuarios activos (id y nombre) para elegir responsable |
+| `GET /api/dashboard` | todos | Trae las próximas 5 visitas del usuario y `pending_proposals` |
 
 ### Estados según la operación
 
@@ -92,6 +99,24 @@ Documentación completa en `http://localhost:8000/docs`.
 |---|---|
 | Venta | disponible, reservada, vendida, pausada |
 | Alquiler y temporario | disponible, reservada, alquilada, pausada |
+
+### Clientes: dueño, compartir y propietarios
+
+- Cada cliente le pertenece a quien lo carga (`owner`). La lista muestra por defecto los míos y los compartidos conmigo; un empleado no ve clientes ajenos (la API responde 404).
+- El admin también arranca con los suyos y puede pedir todos con `scope=all`.
+- El dueño (o un admin) lo comparte con compañeros; ellos lo ven y lo editan, pero no lo comparten ni lo borran. Borrar: dueño o admin.
+- Intereses, visitas, propuestas, historial y el dashboard respetan la misma visibilidad; una visita asignada a alguien la ve aunque el cliente no sea suyo.
+- Tipos: comprador, inquilino, propietario. Orígenes: web, zonaprop, facebook, whatsapp, referido. Obligatorios: nombre y teléfono.
+- Un propietario se vincula con propiedades existentes (`property_ids`, lista completa); cada propiedad tiene a lo sumo un propietario (`owner_client` en el detalle de la propiedad). Queda en el historial.
+
+### Relación cliente-propiedad
+
+- Interés: alto, medio o bajo, uno por cliente y propiedad. Agendar una visita o cargar una propuesta lo crea si no existe.
+- Visitas: tienen un responsable (por defecto quien la agenda); es la agenda personal que en la semana 5 se sincroniza con su Google Calendar. Estados: programada, realizada, cancelada, no asistió.
+- Choque de horarios: si el responsable ya tiene una visita programada superpuesta, la API responde 409 con `conflicts`; se puede agendar igual con `allow_overlap: true`.
+- Propuestas: monto y moneda (USD/ARS); estados pendiente, contraoferta, aceptada, rechazada, retirada. Aceptar no cambia sola el estado de la propiedad.
+- Historial: las acciones sobre intereses, visitas y propuestas generan actividades automáticas que no se borran; las manuales (nota, llamada, WhatsApp, email, reunión) las borra su autor o un admin. Si se borra un cliente o una propiedad, el historial se conserva.
+- Fechas: la API recibe y devuelve fechas con zona horaria (UTC); el historial se redacta en hora de Argentina.
 
 ### Sesiones
 

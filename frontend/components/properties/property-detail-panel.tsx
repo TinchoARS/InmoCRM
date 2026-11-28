@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Pencil, Trash2 } from "lucide-react";
+import { RelationTabs } from "@/components/crm/relation-tabs";
 import { useCurrentUser } from "@/components/current-user";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -52,13 +53,31 @@ export function PropertyDetailPanel({ id }: { id: number }) {
         <p role="alert" className="text-red-300">{error}</p>
         <Button variant="secondary" onClick={() => setAttempt(value => value + 1)}>Reintentar</Button>
       </Card> : !property ? <p role="status" className="text-stone-400">Cargando propiedad…</p> : (
-        <div className="space-y-6 pb-[calc(4.5rem_+_env(safe-area-inset-bottom))] sm:pb-0">
+        <div className="min-w-0 space-y-6">
           <Card className="space-y-5 break-words p-5 sm:p-6">
             <div className="space-y-2">
               <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{property.address}</h1>
               <p className="text-stone-400">{PROPERTY_TYPE_LABELS[property.property_type]} · {PROPERTY_OPERATION_LABELS[property.operation_type]} · {property.city}</p>
               <p className="text-sm text-stone-400">{property.created_by ? `Cargada por ${property.created_by.name}` : "Cargada por: sin dato"}</p>
               <Badge>{PROPERTY_STATUS_LABELS[property.status]}</Badge>
+            </div>
+            {property.owner_client && (
+              <div className="flex flex-wrap items-center gap-x-3 text-sm [overflow-wrap:anywhere]">
+                <Link href={`/dashboard/clientes/${property.owner_client.id}`}
+                  className="inline-flex min-h-11 min-w-0 items-center underline underline-offset-4">
+                  Propietario: {property.owner_client.name}
+                </Link>
+                {property.owner_client.phone && (
+                  <a href={`tel:${property.owner_client.phone.trim().replace(/[^+\d]/g, "")}`}
+                    className="inline-flex min-h-11 min-w-0 items-center text-stone-300 underline underline-offset-4">
+                    {property.owner_client.phone}
+                  </a>
+                )}
+              </div>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Button disabled={galleryBusy} className="min-h-11 gap-2 disabled:opacity-45" onClick={() => setEditing(true)}><Pencil size={16} />Editar</Button>
+              {isAdmin && <Button variant="ghost" disabled={galleryBusy} className="min-h-11 gap-2 px-3 text-red-200 disabled:opacity-45" onClick={() => setDeleting(true)}><Trash2 size={16} />Eliminar propiedad</Button>}
             </div>
             <dl className="grid grid-cols-2 gap-4 border-y border-white/10 py-4 sm:grid-cols-4">
               {[
@@ -69,17 +88,14 @@ export function PropertyDetailPanel({ id }: { id: number }) {
               ].map(([label, value]) => <div key={label}><dt className="text-xs text-stone-400">{label}</dt><dd className="mt-1 font-medium">{value}</dd></div>)}
             </dl>
             {property.description && <p className="whitespace-pre-line text-sm leading-6 text-stone-300">{property.description}</p>}
-            <div className="fixed inset-x-0 bottom-0 z-20 flex gap-2 border-t border-white/10 bg-[#10151b] px-4 pt-3 pb-[max(.75rem,env(safe-area-inset-bottom))] sm:static sm:border-0 sm:bg-transparent sm:p-0">
-              <Button disabled={galleryBusy} className="min-h-11 flex-1 gap-2 disabled:opacity-45 sm:flex-none" onClick={() => setEditing(true)}><Pencil size={16} />Editar</Button>
-              {isAdmin && <Button variant="ghost" disabled={galleryBusy} className="min-h-11 gap-2 px-3 text-red-200 disabled:opacity-45" onClick={() => setDeleting(true)}><Trash2 size={16} />Eliminar propiedad</Button>}
-            </div>
           </Card>
           <PropertyGallery id={id} address={property.address} images={property.images} onImages={updateImages} busy={galleryBusy} onBusy={setGalleryBusy} />
+          <RelationTabs key={property.id} propertyId={property.id} propertyAddress={property.address} propertyCurrency={property.currency} />
           {editing && <PropertyFormDialog property={property} onClose={() => setEditing(false)} onSaved={saved => {
             setProperty(saved);
             setEditing(false);
           }} />}
-          {isAdmin && deleting && <DeleteConfirmation title="¿Eliminar la propiedad?" description={`Se eliminará «${property.address}» junto con todas sus fotos. Esta acción es definitiva.`}
+          {isAdmin && deleting && <DeleteConfirmation title="¿Eliminar la propiedad?" description={`Se eliminará «${property.address}» junto con todas sus fotos, sus interesados, visitas y propuestas (el historial queda). Esta acción es definitiva.`}
             onClose={() => setDeleting(false)} onConfirm={async () => {
               await deleteProperty(id);
               router.replace("/dashboard/propiedades");

@@ -7,6 +7,7 @@
 import argparse
 import getpass
 import sys
+from datetime import UTC, datetime, timedelta
 
 from pydantic import ValidationError
 from sqlalchemy import func, select
@@ -14,10 +15,13 @@ from sqlalchemy import func, select
 from app.core.config import settings
 from app.core.security import hash_password
 from app.db.session import SessionLocal
+from app.models.client import Client
+from app.models.crm import Activity, Interest, Proposal, Visit
 from app.models.property import Property
 from app.models.user import User
 from app.schemas.auth import UserCreate
 from app.schemas.property import STATUS_BY_OPERATION
+from app.services.crm import LOCAL_TZ, client_name, ensure_interest, local_text, log_activity, money_text
 
 
 def create_admin(email: str | None, name: str | None) -> int:
@@ -224,8 +228,288 @@ def seed_demo() -> int:
             created += 1
         db.commit()
 
+        _seed_relations(db, [data["address"] for data in demo_properties])
+
     print(f"Propiedades cargadas: {created}. Salteadas por ya existir: {skipped}.")
     return 0
+
+
+def _seed_relations(db, demo_addresses: list[str]) -> None:
+    """Carga clientes y relaciones de ejemplo (intereses, visitas, propuestas y actividades).
+
+    Solo usa las propiedades de ejemplo (por dirección), para no colgar datos falsos de
+    propiedades reales de la base.
+    """
+    demo_clients = [
+        {
+            "first_name": "Lucía",
+            "last_name": "Fernández",
+            "email": "lucia.fernandez@example.com",
+            "phone": "+5491123456789",
+            "client_type": "comprador",
+            "status": "activo",
+            "source": "zonaprop",
+            "notes": "Busca un dos ambientes luminoso para mudarse con su pareja.",
+        },
+        {
+            "first_name": "Martín",
+            "last_name": "Gómez",
+            "email": "martin.gomez@example.com",
+            "phone": "+5491145678901",
+            "client_type": "inquilino",
+            "status": "activo",
+            "source": "referido",
+            "notes": "Necesita alquilar cerca del subte para ir a la facultad.",
+        },
+        {
+            "first_name": "Sofía",
+            "last_name": "Rodríguez",
+            "email": "sofia.rodriguez@example.com",
+            "phone": "+5491167890123",
+            "client_type": "comprador",
+            "status": "activo",
+            "source": "zonaprop",
+            "notes": "Compra para renta y prefiere zonas céntricas.",
+        },
+        {
+            "first_name": "Diego",
+            "last_name": "Pereyra",
+            "email": "diego.pereyra@example.com",
+            "phone": "+5491189012345",
+            "client_type": "comprador",
+            "status": "activo",
+            "source": "referido",
+            "notes": "Busca casa con patio para su familia.",
+        },
+    ]
+
+    # Cada cliente de ejemplo le pertenece a un usuario activo (rotando), como si lo hubiera cargado.
+    owners = list(db.scalars(select(User.id).where(User.is_active.is_(True)).order_by(User.id)))
+    clients: list[Client] = []
+    clients_created = 0
+    for index, data in enumerate(demo_clients):
+        client = db.scalar(select(Client).where(Client.phone == data["phone"]))
+        if client is None:
+            client = Client(**data, owner_id=owners[index % len(owners)] if owners else None)
+            db.add(client)
+            db.flush()
+            clients_created += 1
+        clients.append(client)
+
+    properties = list(
+        db.scalars(select(Property).where(Property.address.in_(demo_addresses)).order_by(Property.id))
+    )
+    users = list(db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.id)))
+    if not properties or not users:
+        db.commit()
+        print(
+            f"Relaciones cargadas: {clients_created} clientes, 0 intereses, 0 visitas, "
+            "0 propuestas, 0 notas."
+        )
+        return
+
+    interests_created = 0
+    level_pairs = [("alto", "medio"), ("medio", "bajo"), ("alto", "bajo"), ("medio", "alto")]
+    for index, client in enumerate(clients):
+        existing_interest = db.scalar(select(Interest.id).where(Interest.client_id == client.id).limit(1))
+        if existing_interest is not None:
+            continue
+        owner = users[index % len(users)]
+        picks = (properties[(index * 2) % len(properties)], properties[(index * 2 + 1) % len(properties)])
+        for item, level in zip(picks, level_pairs[index % len(level_pairs)]):
+            interest = ensure_interest(db, client, item, owner)
+            interest.level = level
+            if level == "medio":
+                interests_created += 1
+                continue
+            log_activity(
+                db,
+                kind="interes_actualizado",
+                description=f"Interés de {client_name(client)} en {item.address}: medio → {level}.",
+                user=owner,
+                client=client,
+                property=item,
+            )
+            interests_created += 1
+    db.flush()
+
+    client_ids = [client.id for client in clients]
+    visits_created = 0
+    existing_visit = db.scalar(select(Visit.id).where(Visit.client_id.in_(client_ids)).limit(1))
+    if existing_visit is None:
+        now_local = datetime.now(LOCAL_TZ)
+        future_slots = [
+            (1, 10, 0),
+            (2, 12, 30),
+            (3, 15, 0),
+            (4, 11, 30),
+            (5, 16, 0),
+            (6, 13, 30),
+        ]
+        past_slots = [
+            (-2, 11, 0, "Le gustó el departamento; va a consultar con el banco."),
+            (-5, 15, 30, "Quedó conforme y pidió una segunda visita con la familia."),
+        ]
+        for index, (offset, hour, minute) in enumerate(future_slots):
+            client = clients[index % len(clients)]
+            item = properties[(index + 2) % len(properties)]
+            assignee = users[index % len(users)]
+            scheduled_local = (now_local + timedelta(days=offset)).replace(
+                hour=hour, minute=minute, second=0, microsecond=0
+            )
+            ensure_interest(db, client, item, assignee)
+            db.add(
+                Visit(
+                    client_id=client.id,
+                    property_id=item.id,
+                    assigned_to_id=assignee.id,
+                    created_by_id=assignee.id,
+                    scheduled_at=scheduled_local.astimezone(UTC),
+                    duration_minutes=60,
+                    status="programada",
+                )
+            )
+            log_activity(
+                db,
+                kind="visita_programada",
+                description=(
+                    f"Visita de {client_name(client)} a {item.address} programada para el "
+                    f"{local_text(scheduled_local)} (responsable: {assignee.name})."
+                ),
+                user=assignee,
+                client=client,
+                property=item,
+            )
+            visits_created += 1
+
+        for index, (offset, hour, minute, feedback) in enumerate(past_slots):
+            client = clients[(index + len(future_slots)) % len(clients)]
+            item = properties[(index + len(future_slots) + 2) % len(properties)]
+            assignee = users[(index + len(future_slots)) % len(users)]
+            scheduled_local = (now_local + timedelta(days=offset)).replace(
+                hour=hour, minute=minute, second=0, microsecond=0
+            )
+            ensure_interest(db, client, item, assignee)
+            db.add(
+                Visit(
+                    client_id=client.id,
+                    property_id=item.id,
+                    assigned_to_id=assignee.id,
+                    created_by_id=assignee.id,
+                    scheduled_at=scheduled_local.astimezone(UTC),
+                    duration_minutes=60,
+                    status="realizada",
+                    feedback=feedback,
+                )
+            )
+            log_activity(
+                db,
+                kind="visita_programada",
+                description=(
+                    f"Visita de {client_name(client)} a {item.address} programada para el "
+                    f"{local_text(scheduled_local)} (responsable: {assignee.name})."
+                ),
+                user=assignee,
+                client=client,
+                property=item,
+            )
+            visits_created += 1
+    db.flush()
+
+    proposals_created = 0
+    existing_proposal = db.scalar(select(Proposal.id).where(Proposal.client_id.in_(client_ids)).limit(1))
+    if existing_proposal is None:
+        demo_proposals = [
+            (
+                clients[0],
+                properties[0],
+                92000.0,
+                "USD",
+                "pendiente",
+                "Oferta inicial por debajo del valor de lista.",
+            ),
+            (
+                clients[1],
+                properties[4 % len(properties)],
+                430000.0,
+                "ARS",
+                "contraoferta",
+                "El propietario pidió mejorar el monto.",
+            ),
+            (
+                clients[2],
+                properties[10 % len(properties)],
+                205000.0,
+                "USD",
+                "rechazada",
+                "La oferta no llegó al mínimo aceptado.",
+            ),
+        ]
+        for index, (client, item, amount, currency, proposal_status, notes) in enumerate(demo_proposals):
+            owner = users[index % len(users)]
+            ensure_interest(db, client, item, owner)
+            db.add(
+                Proposal(
+                    client_id=client.id,
+                    property_id=item.id,
+                    amount=amount,
+                    currency=currency,
+                    status=proposal_status,
+                    notes=notes,
+                    created_by_id=owner.id,
+                )
+            )
+            log_activity(
+                db,
+                kind="propuesta_creada",
+                description=(
+                    f"Propuesta de {client_name(client)} por {item.address}: {money_text(amount, currency)}."
+                ),
+                user=owner,
+                client=client,
+                property=item,
+            )
+            proposals_created += 1
+    db.flush()
+
+    notes_created = 0
+    existing_note = db.scalar(
+        select(Activity.id)
+        .where(Activity.client_id.in_(client_ids), Activity.kind.in_(("nota", "llamada", "whatsapp")))
+        .limit(1)
+    )
+    if existing_note is None:
+        demo_activities = [
+            ("nota", clients[0], properties[0], "Le quedó el dato del escribano para la semana que viene."),
+            (
+                "llamada",
+                clients[1],
+                properties[4 % len(properties)],
+                "Me confirmó que puede visitar el sábado a la mañana.",
+            ),
+            (
+                "whatsapp",
+                clients[2],
+                properties[10 % len(properties)],
+                "Le pasé las fotos actualizadas y los gastos de escritura.",
+            ),
+        ]
+        for index, (kind, client, item, description) in enumerate(demo_activities):
+            log_activity(
+                db,
+                kind=kind,
+                description=description,
+                user=users[index % len(users)],
+                client=client,
+                property=item,
+            )
+            notes_created += 1
+
+    db.commit()
+    print(
+        f"Relaciones cargadas: {clients_created} clientes, {interests_created} intereses, "
+        f"{visits_created} visitas, {proposals_created} propuestas, {notes_created} notas."
+    )
 
 
 def main() -> int:

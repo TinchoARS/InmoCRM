@@ -127,8 +127,18 @@ class PropertySummary(PropertyFields):
     updated_at: datetime
 
 
+class PropertyOwnerClient(BaseModel):
+    """Cliente propietario de la propiedad."""
+
+    id: int
+    name: str
+    phone: str
+
+
 class PropertyRead(PropertySummary):
     images: list[PropertyImageRead]
+    # Null si no tiene propietario cargado o si es un cliente que el usuario no ve.
+    owner_client: PropertyOwnerClient | None = None
 
 
 class PropertyListResponse(BaseModel):

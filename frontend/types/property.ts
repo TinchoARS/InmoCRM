@@ -49,8 +49,13 @@ export type PropertySummary = Property & {
 };
 
 /** GET, POST y PATCH /api/properties/{id}: trae la galería completa ordenada. */
+/** Cliente propietario de la propiedad. */
+export type PropertyOwnerClient = { id: number; name: string; phone: string };
+
 export type PropertyDetail = PropertySummary & {
   images: PropertyImage[];
+  /** null si no tiene propietario o si es un cliente que el usuario no ve. */
+  owner_client: PropertyOwnerClient | null;
 };
 
 export type PropertyListResponse = {

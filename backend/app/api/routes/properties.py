@@ -10,6 +10,7 @@ from app.core.config import settings
 from app.models.property import Property, PropertyImage
 from app.models.user import User
 from app.schemas.property import (
+    PropertyOwnerClient,
     REQUIRED_PROPERTY_FIELDS,
     ImageOrderRequest,
     ImageUrls,
@@ -25,6 +26,8 @@ from app.schemas.property import (
     PropertyUpdate,
     status_error,
 )
+from app.services.client_access import can_see
+from app.services.crm import client_name
 from app.services.images import ImageProcessingError, process_image
 from app.services.storage import Storage, get_storage
 
@@ -69,10 +72,16 @@ def _summary_fields(item: Property, storage: Storage) -> dict:
     }
 
 
-def _property_read(item: Property, storage: Storage) -> PropertyRead:
+def _property_read(item: Property, storage: Storage, viewer: User) -> PropertyRead:
+    owner = item.owner_client
     return PropertyRead(
         **_summary_fields(item, storage),
         images=[_image_read(image, storage) for image in item.images],
+        owner_client=(
+            PropertyOwnerClient(id=owner.id, name=client_name(owner), phone=owner.phone)
+            if owner is not None and can_see(owner, viewer)
+            else None
+        ),
     )
 
 
@@ -165,14 +174,17 @@ def create_property(
     db.add(item)
     db.commit()
     db.refresh(item)
-    return _property_read(item, storage)
+    return _property_read(item, storage, current_user)
 
 
 @router.get("/{property_id}", response_model=PropertyRead)
 def get_property(
-    property_id: int, db: Session = Depends(db_session), storage: Storage = Depends(get_storage)
+    property_id: int,
+    db: Session = Depends(db_session),
+    storage: Storage = Depends(get_storage),
+    current_user: User = Depends(get_current_user),
 ) -> PropertyRead:
-    return _property_read(_get_property_or_404(db, property_id), storage)
+    return _property_read(_get_property_or_404(db, property_id), storage, current_user)
 
 
 @router.patch("/{property_id}", response_model=PropertyRead)
@@ -181,6 +193,7 @@ def update_property(
     payload: PropertyUpdate,
     db: Session = Depends(db_session),
     storage: Storage = Depends(get_storage),
+    current_user: User = Depends(get_current_user),
 ) -> PropertyRead:
     item = _get_property_or_404(db, property_id)
     changes = payload.model_dump(exclude_unset=True)
@@ -207,7 +220,7 @@ def update_property(
         setattr(item, field, value)
     db.commit()
     db.refresh(item)
-    return _property_read(item, storage)
+    return _property_read(item, storage, current_user)
 
 
 @router.delete("/{property_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(require_admin)])

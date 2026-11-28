@@ -19,3 +19,8 @@ export function createUser(payload: UserCreatePayload): Promise<User> {
 export function updateUser(id: number, payload: UserUpdatePayload): Promise<User> {
   return apiRequest(`/users/${id}`, { method: "PATCH", json: payload }, "No se pudo actualizar el usuario");
 }
+
+/** Usuarios activos (id y nombre) para elegir el responsable de una visita. Cualquier usuario. */
+export function fetchUserOptions(): Promise<{ id: number; name: string }[]> {
+  return apiRequest("/users/options", {}, "No se pudieron cargar los usuarios");
+}

@@ -8,6 +8,7 @@ function buildQuery(filters: Partial<ClientFilters>) {
   if (filters.status) params.set("status", filters.status);
   if (filters.client_type) params.set("client_type", filters.client_type);
   if (filters.source) params.set("source", filters.source);
+  if (filters.scope && filters.scope !== "mine") params.set("scope", filters.scope);
   if (filters.page) params.set("page", String(filters.page));
 
   const query = params.toString();
@@ -23,12 +24,18 @@ function toPayload(data: ClientFormData) {
     client_type: data.client_type,
     status: data.status,
     source: data.source,
-    notes: data.notes.trim() || null
+    notes: data.notes.trim() || null,
+    // Lista completa de propiedades del propietario; en otro tipo se envía vacía.
+    property_ids: data.client_type === "propietario" ? data.owned_properties.map(item => item.id) : []
   };
 }
 
 export function fetchClients(filters: Partial<ClientFilters> = {}): Promise<ClientListResponse> {
   return apiRequest(`/clients${buildQuery(filters)}`, {}, "No se pudieron cargar los clientes");
+}
+
+export function fetchClient(id: number): Promise<Client> {
+  return apiRequest(`/clients/${id}`, {}, "No se pudo cargar el cliente");
 }
 
 export function createClient(data: ClientFormData): Promise<Client> {
@@ -43,7 +50,16 @@ export function updateClient(id: number, data: ClientFormData): Promise<Client> 
   );
 }
 
-/** Solo admin (un empleado recibe 403). */
+/** Comparte el cliente: lista completa de compañeros ([] deja de compartir). Solo el dueño o un admin. */
+export function updateClientShares(id: number, userIds: number[]): Promise<Client> {
+  return apiRequest(
+    `/clients/${id}/shares`,
+    { method: "PUT", json: { user_ids: userIds } },
+    "No se pudo compartir el cliente"
+  );
+}
+
+/** Solo el dueño o un admin (los demás reciben 403). */
 export function deleteClient(id: number): Promise<void> {
   return apiRequest(`/clients/${id}`, { method: "DELETE" }, "No se pudo eliminar el cliente");
 }

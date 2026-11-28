@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { ChevronDown, ChevronLeft, ChevronRight, Mail, MessageCircle, Pencil, Phone, Plus, Search, Trash2 } from "lucide-react";
 import { useCurrentUser } from "@/components/current-user";
 import { DeleteConfirmation } from "@/components/properties/delete-confirmation";
@@ -15,21 +16,28 @@ import {
   CLIENT_SOURCE_LABELS,
   CLIENT_STATUS_LABELS,
   CLIENT_TYPE_LABELS,
+  canManageClient,
+  clientFullName,
   type Client,
   type ClientFilters,
   type ClientListResponse
 } from "@/types/client";
 import { ClientFormDialog } from "./client-form-dialog";
 
-const DEFAULT_FILTERS: ClientFilters = { q: "", status: "", client_type: "", source: "", page: 1 };
+const DEFAULT_FILTERS: ClientFilters = { q: "", status: "", client_type: "", source: "", scope: "mine", page: 1 };
+const TYPE_FILTERS = [
+  ["", "Todos"], ["comprador", "Compradores"], ["inquilino", "Inquilinos"], ["propietario", "Propietarios"]
+] as const;
+const SCOPE_FILTERS = [["mine", "Mis clientes"], ["all", "Todos"]] as const;
+const segmentClass = "min-h-11 min-w-0 rounded-lg px-1 text-sm text-stone-300 hover:bg-white/10 aria-pressed:bg-white/15 aria-pressed:font-semibold aria-pressed:text-white";
 const FILTER_FIELDS = [
   { name: "status", label: "Estado", options: CLIENT_STATUS_LABELS },
-  { name: "client_type", label: "Tipo", options: CLIENT_TYPE_LABELS },
   { name: "source", label: "Origen", options: CLIENT_SOURCE_LABELS }
 ] as const;
 
-function ClientCard({ client, onEdit, onDelete }: {
+function ClientCard({ client, isOwn, onEdit, onDelete }: {
   client: Client;
+  isOwn: boolean;
   onEdit: () => void;
   onDelete?: () => void;
 }) {
@@ -40,14 +48,23 @@ function ClientCard({ client, onEdit, onDelete }: {
   return (
     <Card className="flex min-w-0 flex-col gap-2 p-3 sm:gap-3 sm:p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <h2 className="min-w-0 flex-1 text-base font-semibold [overflow-wrap:anywhere] sm:flex-none sm:text-lg">
-          {client.first_name} {client.last_name}
+        <h2 className="min-w-0 flex-1 text-base font-semibold [overflow-wrap:anywhere] sm:text-lg">
+          <Link href={`/dashboard/clientes/${client.id}`} className="inline-flex min-h-11 items-center rounded-xl hover:underline">
+            <span className="min-w-0">{clientFullName(client)}</span>
+          </Link>
         </h2>
         <Badge>{CLIENT_STATUS_LABELS[client.status]}</Badge>
       </div>
       <p className="text-sm text-stone-300">
         {CLIENT_TYPE_LABELS[client.client_type]} · Origen: {CLIENT_SOURCE_LABELS[client.source]}
       </p>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-stone-300 [overflow-wrap:anywhere]">
+        {!isOwn && client.owner && <span>De: {client.owner.name}</span>}
+        {client.shared_with.length > 0 && <Badge>Compartido</Badge>}
+        {client.client_type === "propietario" && (
+          <span>{client.owned_properties.length} {client.owned_properties.length === 1 ? "propiedad" : "propiedades"}</span>
+        )}
+      </div>
 
       <div className="flex flex-wrap items-center gap-2 sm:contents">
         <div className="contents sm:grid sm:gap-1">
@@ -93,7 +110,7 @@ function ClientCard({ client, onEdit, onDelete }: {
 }
 
 export function ClientsPanel() {
-  const { isAdmin } = useCurrentUser();
+  const currentUser = useCurrentUser();
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [filtersExpanded, setFiltersExpanded] = useState(false);
@@ -132,7 +149,7 @@ export function ClientsPanel() {
   }, [filters, attempt]);
 
   const activeFilterCount = FILTER_FIELDS.filter(({ name }) => filters[name]).length;
-  const filtered = Boolean(filters.q || activeFilterCount);
+  const filtered = Boolean(filters.q || activeFilterCount || filters.client_type || filters.scope === "all");
   const totalPages = result ? Math.ceil(result.total / result.page_size) : 0;
 
   function reloadClients() {
@@ -158,6 +175,22 @@ export function ClientsPanel() {
       </header>
 
       <Card className="grid min-w-0 gap-2 p-3 sm:gap-3 sm:p-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,3fr)]">
+        <div className="flex min-w-0 flex-wrap gap-2 xl:col-span-2">
+          <div role="group" aria-label="Tipo de cliente" className="grid w-full min-w-0 grid-cols-2 gap-1 rounded-xl bg-black/30 p-1 sm:w-auto sm:grid-cols-4">
+            {TYPE_FILTERS.map(([value, label]) => (
+              <button key={value} type="button" aria-pressed={filters.client_type === value} className={`${segmentClass} sm:px-3`}
+                onClick={() => setFilters(current => ({ ...current, client_type: value, page: 1 }))}>{label}</button>
+            ))}
+          </div>
+          {currentUser.isAdmin && (
+            <div role="group" aria-label="Alcance de clientes" className="grid w-full grid-cols-2 gap-1 rounded-xl bg-black/30 p-1 sm:w-auto">
+              {SCOPE_FILTERS.map(([value, label]) => (
+                <button key={value} type="button" aria-pressed={filters.scope === value} className={`${segmentClass} sm:px-3`}
+                  onClick={() => setFilters(current => ({ ...current, scope: value, page: 1 }))}>{label}</button>
+              ))}
+            </div>
+          )}
+        </div>
         <label className="grid min-w-0 gap-2 text-sm text-stone-300">
           <span className="sr-only sm:not-sr-only">Buscar</span>
           <span className="relative min-w-0">
@@ -171,7 +204,7 @@ export function ClientsPanel() {
           Filtros ({activeFilterCount} {activeFilterCount === 1 ? "activo" : "activos"})
           <ChevronDown size={18} aria-hidden="true" className={filtersExpanded ? "rotate-180" : undefined} />
         </Button>
-        <div id="client-filters" className={`${filtersExpanded ? "grid" : "hidden"} min-w-0 gap-3 sm:grid sm:grid-cols-3`}>
+        <div id="client-filters" className={`${filtersExpanded ? "grid" : "hidden"} min-w-0 gap-3 sm:grid sm:grid-cols-2`}>
           {FILTER_FIELDS.map(({ name, label, options }) => (
             <label key={name} className="grid min-w-0 gap-2 text-sm text-stone-300">
               {label}
@@ -204,8 +237,9 @@ export function ClientsPanel() {
           <p role="status" className="text-sm text-stone-400">{result.total} {result.total === 1 ? "cliente" : "clientes"}</p>
           <div className="grid gap-2 sm:grid-cols-2 sm:gap-4 2xl:grid-cols-3">
             {result.items.map(client => (
-              <ClientCard key={client.id} client={client} onEdit={() => setFormClient(client)}
-                onDelete={isAdmin ? () => setDeletingClient(client) : undefined} />
+              <ClientCard key={client.id} client={client} isOwn={client.owner?.id === Number(currentUser.id)}
+                onEdit={() => setFormClient(client)}
+                onDelete={canManageClient(client, currentUser) ? () => setDeletingClient(client) : undefined} />
             ))}
           </div>
 
@@ -238,9 +272,9 @@ export function ClientsPanel() {
         }} />
       )}
 
-      {isAdmin && deletingClient && (
+      {deletingClient && canManageClient(deletingClient, currentUser) && (
         <DeleteConfirmation title="Eliminar cliente"
-          description={`¿Querés eliminar a ${deletingClient.first_name} ${deletingClient.last_name}? Esta acción no se puede deshacer.`}
+          description={`¿Querés eliminar a ${clientFullName(deletingClient)}? También se borran sus intereses, visitas y propuestas (el historial queda). Esta acción no se puede deshacer.`}
           onClose={() => setDeletingClient(null)}
           onConfirm={async () => {
             await deleteClient(deletingClient.id);

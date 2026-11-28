@@ -51,12 +51,15 @@ export class ApiError extends Error {
   readonly status: number;
   /** Errores por campo cuando el backend responde 422: { title: "Este campo es obligatorio" }. */
   readonly fieldErrors: Record<string, string>;
+  /** Cuerpo JSON de la respuesta, para errores con datos extra (ej. el 409 de visitas con `conflicts`). */
+  readonly body: unknown;
 
-  constructor(status: number, message: string, fieldErrors: Record<string, string> = {}) {
+  constructor(status: number, message: string, fieldErrors: Record<string, string> = {}, body: unknown = null) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.fieldErrors = fieldErrors;
+    this.body = body;
   }
 }
 
@@ -64,7 +67,7 @@ function parseErrorBody(status: number, body: unknown, fallback: string): ApiErr
   const detail = (body as { detail?: unknown } | null)?.detail;
 
   if (typeof detail === "string") {
-    return new ApiError(status, detail);
+    return new ApiError(status, detail, {}, body);
   }
 
   if (Array.isArray(detail)) {
