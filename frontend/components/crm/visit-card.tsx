@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { CalendarCheck } from "lucide-react";
 import { useCurrentUser } from "@/components/current-user";
 import { DeleteConfirmation } from "@/components/properties/delete-confirmation";
 import { Badge } from "@/components/ui/badge";
@@ -37,6 +38,12 @@ export function VisitCard({ visit, onChanged, ...visibility }: RecordVisibility 
     </div>
     <RecordLinks client={visit.client} property={visit.property} {...visibility} />
     <p className="text-sm text-stone-300 [overflow-wrap:anywhere]">Responsable · {visit.assigned_to?.name ?? "Sin asignar"}</p>
+    {visit.google_synced && <p className="flex items-center gap-1.5 text-xs text-emerald-200">
+      <CalendarCheck size={14} className="shrink-0" aria-hidden="true" /> En Google Calendar
+    </p>}
+    {visit.google_sync_error && <p className="text-xs text-amber-200 [overflow-wrap:anywhere]">
+      {visit.google_sync_error}
+    </p>}
     <RecordNotes value={visit.notes} />
     <RecordNotes label="Resultado" value={visit.feedback} />
     {!action && mutation.message && <p role="alert" className="break-words text-sm text-red-300">{mutation.message}</p>}

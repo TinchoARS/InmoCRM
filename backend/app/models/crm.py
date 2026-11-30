@@ -70,6 +70,11 @@ class Visit(Base):
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Resultado de la visita, al cerrarla.
     feedback: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Evento en Google Calendar: id y en el calendario de qué usuario está (puede no ser el
+    # responsable actual si se reasignó y todavía no se movió).
+    google_event_id: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    google_event_owner_id: Mapped[int | None] = _user_fk()
+    google_sync_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = _created_at()
     updated_at: Mapped[datetime] = _updated_at()
 

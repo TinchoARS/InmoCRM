@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { CalendarPlus } from "lucide-react";
+import { GoogleCalendarCard } from "@/components/agenda/google-calendar-card";
 import { useCurrentUser } from "@/components/current-user";
 import { formatDay, formatDayKey } from "@/components/crm/format";
 import { LoadError, PagedList } from "@/components/crm/paged-list";
@@ -55,7 +56,6 @@ export function AgendaPanel() {
         <CalendarPlus size={17} aria-hidden="true" /> Agendar visita
       </Button>
     </header>
-    <p className="text-sm text-stone-400">Pronto se va a sincronizar con tu Google Calendar.</p>
 
     {currentUser.isAdmin && <div className="grid min-w-0 gap-2 sm:max-w-xs">
       <label htmlFor="agenda-assignee" className="text-sm text-stone-300">Responsable</label>
@@ -86,6 +86,7 @@ export function AgendaPanel() {
         }}>{label}</Button>)}
     </div>
 
+    {assignedTo === ownId && <GoogleCalendarCard onChanged={refreshVisits} />}
     <AgendaVisits key={`${assignedTo}-${period}`} assignedTo={assignedTo} period={period}
       now={refresh.now} revision={refresh.revision} onChanged={refreshVisits} />
     {scheduling && <VisitFormDialog onClose={() => setScheduling(false)} onChanged={refreshVisits} />}

@@ -146,6 +146,9 @@ class VisitRead(BaseModel):
     created_by: UserRef | None
     created_at: datetime
     updated_at: datetime
+    # Google Calendar del responsable: si la visita ya está como evento y, si falló, por qué.
+    google_synced: bool = False
+    google_sync_error: str | None = None
 
 
 class VisitListResponse(_Listing):

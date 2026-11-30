@@ -44,6 +44,24 @@ class Settings(BaseSettings):
     # Tope de un request completo. Cloudflare corta en 100 MB; el frontend arma tandas por debajo.
     max_request_mb: int = 95
 
+    # Google Calendar: cada usuario conecta su propio calendario (OAuth 2.0, servidor).
+    # Sin GOOGLE_CLIENT_ID/SECRET la integración queda desactivada y la agenda funciona igual.
+    google_client_id: str | None = None
+    google_client_secret: str | None = None
+    # Página del frontend a la que Google vuelve tras el consentimiento (se registra en Google Cloud).
+    google_redirect_uri: str = "http://localhost:3000/dashboard/agenda/google"
+    # calendar.events.owned: solo eventos de calendarios propios del usuario (el más acotado).
+    google_scopes: str = "openid email https://www.googleapis.com/auth/calendar.events.owned"
+    # Clave para cifrar los refresh tokens en la base. Si falta, se deriva de SECRET_KEY
+    # (cambiar SECRET_KEY obliga a reconectar los calendarios).
+    google_token_key: str | None = None
+    # Para el link "Ver en el CRM" dentro de cada evento.
+    frontend_url: str = "http://localhost:3000"
+
+    @property
+    def google_enabled(self) -> bool:
+        return bool(self.google_client_id and self.google_client_secret)
+
     @field_validator("secret_key")
     @classmethod
     def _require_real_secret(cls, value: str) -> str:

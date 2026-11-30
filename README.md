@@ -25,7 +25,7 @@ Contexto para agentes y convenciones: [`AGENTS.md`](AGENTS.md). Orquestación y 
 | 2 | Clientes: CRUD, búsqueda, filtros y paginación | Hecha |
 | 3 | Propiedades con galería de fotos, storage intercambiable, usuarios y roles, tests | Hecha |
 | 4 | Relación cliente-propiedad, dueño de clientes y propietarios | Hecha |
-| 5 | Agenda de visitas con Google Calendar | Pendiente |
+| 5 | Agenda personal con Google Calendar | Hecha (falta probar con una cuenta real de Google) |
 | 6 | Pulido mobile y UX, permisos finos, tests de punta a punta | Pendiente |
 
 ## Levantar en local (Windows, sin Docker)
@@ -117,6 +117,28 @@ Documentación completa en `http://localhost:8000/docs`.
 - Propuestas: monto y moneda (USD/ARS); estados pendiente, contraoferta, aceptada, rechazada, retirada. Aceptar no cambia sola el estado de la propiedad.
 - Historial: las acciones sobre intereses, visitas y propuestas generan actividades automáticas que no se borran; las manuales (nota, llamada, WhatsApp, email, reunión) las borra su autor o un admin. Si se borra un cliente o una propiedad, el historial se conserva.
 - Fechas: la API recibe y devuelve fechas con zona horaria (UTC); el historial se redacta en hora de Argentina.
+
+### Agenda y Google Calendar
+
+Cada usuario puede conectar su propio Google Calendar desde la Agenda: sus visitas programadas se copian solas como eventos con aviso en el celular. La sincronización es en un solo sentido (del CRM a Google) y, si no se configuran credenciales, la agenda funciona igual.
+
+**Cómo crear las credenciales (una sola vez):**
+
+1. En [Google Cloud Console](https://console.cloud.google.com/) crear un proyecto y habilitar la API "Google Calendar API".
+2. Configurar la pantalla de consentimiento (Google Auth Platform): tipo "External" (o "Internal" si la inmobiliaria usa Google Workspace), agregar los scopes `openid`, `email` y `https://www.googleapis.com/auth/calendar.events.owned`, y en modo de prueba cargar como "usuarios de prueba" los mails de Google de cada empleado.
+3. Crear un "ID de cliente de OAuth" tipo "Aplicación web" con URI de redireccionamiento autorizado `http://localhost:3000/dashboard/agenda/google` (en producción, la URL real del frontend + `/dashboard/agenda/google`).
+4. Copiar el ID y el secreto a `backend/.env` como `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` y `GOOGLE_REDIRECT_URI` (si no es localhost) y reiniciar el backend.
+
+> ⚠️ **Aviso importante:** en modo de prueba Google corta la conexión a los 7 días (hay que tocar "Volver a conectar"). Para uso diario, publicar la app ("In production") o usar tipo "Internal".
+
+| Método | Ruta | Qué hace |
+|---|---|---|
+| `GET` | `/api/google-calendar` | Estado de mi conexión |
+| `POST` | `/api/google-calendar/connect` | URL de Google para dar permiso (503 si no está configurado) |
+| `POST` | `/api/google-calendar/callback` | `{code, state}` → guarda la conexión y copia las próximas visitas |
+| `PATCH` | `/api/google-calendar` | `{reminder_minutes}` (hasta 5, en minutos) y los aplica |
+| `POST` | `/api/google-calendar/sync` | Reintenta copiar las próximas visitas |
+| `DELETE` | `/api/google-calendar` | Desconecta: borra eventos futuros y revoca el permiso |
 
 ### Sesiones
 

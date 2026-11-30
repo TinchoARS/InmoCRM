@@ -5,6 +5,7 @@ from app.api.routes.activities import router as activities_router
 from app.api.routes.auth import router as auth_router
 from app.api.routes.clients import router as clients_router
 from app.api.routes.dashboard import router as dashboard_router
+from app.api.routes.google_calendar import router as google_calendar_router
 from app.api.routes.interests import router as interests_router
 from app.api.routes.properties import router as properties_router
 from app.api.routes.proposals import router as proposals_router
@@ -27,3 +28,6 @@ api_router.include_router(visits_router, prefix="/visits", tags=["visits"], depe
 api_router.include_router(proposals_router, prefix="/proposals", tags=["proposals"], dependencies=protected)
 api_router.include_router(activities_router, prefix="/activities", tags=["activities"], dependencies=protected)
 api_router.include_router(dashboard_router, prefix="/dashboard", tags=["dashboard"], dependencies=protected)
+api_router.include_router(
+    google_calendar_router, prefix="/google-calendar", tags=["google-calendar"], dependencies=protected
+)

@@ -29,6 +29,8 @@ from app.schemas.property import (
 from app.services.client_access import can_see
 from app.services.crm import client_name
 from app.services.images import ImageProcessingError, process_image
+from app.models.crm import Visit
+from app.services.google_calendar import GoogleApi, get_google_api, remove_events_where
 from app.services.storage import Storage, get_storage
 
 logger = logging.getLogger(__name__)
@@ -225,10 +227,14 @@ def update_property(
 
 @router.delete("/{property_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(require_admin)])
 def delete_property(
-    property_id: int, db: Session = Depends(db_session), storage: Storage = Depends(get_storage)
+    property_id: int,
+    db: Session = Depends(db_session),
+    storage: Storage = Depends(get_storage),
+    google: GoogleApi = Depends(get_google_api),
 ) -> None:
     item = _get_property_or_404(db, property_id)
     keys = [key for image in item.images for key in image.storage_keys()]
+    remove_events_where(db, google, Visit.property_id == item.id)
     db.delete(item)
     db.commit()
     _delete_files(storage, keys)

@@ -70,6 +70,10 @@ export type Visit = {
   created_by: UserRef | null;
   created_at: string;
   updated_at: string;
+  /** Ya está como evento en el Google Calendar del responsable. */
+  google_synced: boolean;
+  /** Por qué no se pudo copiar a Google (null si está bien o no aplica). */
+  google_sync_error: string | null;
 };
 
 export type VisitPayload = {

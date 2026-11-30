@@ -27,6 +27,7 @@ from app.services.crm import (
     visible_to,
     visit_read,
 )
+from app.services.google_calendar import GoogleApi, get_google_api, remove_visit_event, sync_visit
 from app.services.storage import Storage, get_storage
 
 router = APIRouter()
@@ -99,6 +100,7 @@ def create_visit(
     payload: VisitCreate,
     db: Session = Depends(db_session),
     storage: Storage = Depends(get_storage),
+    google: GoogleApi = Depends(get_google_api),
     current_user: User = Depends(get_current_user),
 ):
     client = get_client_or_422(db, payload.client_id, current_user)
@@ -138,6 +140,7 @@ def create_visit(
     )
     db.commit()
     db.refresh(visit)
+    sync_visit(db, google, visit)
     return visit_read(visit, storage)
 
 
@@ -147,6 +150,7 @@ def update_visit(
     payload: VisitUpdate,
     db: Session = Depends(db_session),
     storage: Storage = Depends(get_storage),
+    google: GoogleApi = Depends(get_google_api),
     current_user: User = Depends(get_current_user),
 ):
     visit = db.get(Visit, visit_id)
@@ -215,11 +219,17 @@ def update_visit(
         )
     db.commit()
     db.refresh(visit)
+    sync_visit(db, google, visit)
     return visit_read(visit, storage)
 
 
 @router.delete("/{visit_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_visit(visit_id: int, db: Session = Depends(db_session), admin: User = Depends(require_admin)) -> None:
+def delete_visit(
+    visit_id: int,
+    db: Session = Depends(db_session),
+    google: GoogleApi = Depends(get_google_api),
+    admin: User = Depends(require_admin),
+) -> None:
     """Solo admin. Lo habitual es cancelarla (PATCH status=cancelada). El borrado queda en el historial."""
     visit = db.get(Visit, visit_id)
     if visit is None:
@@ -235,5 +245,6 @@ def delete_visit(visit_id: int, db: Session = Depends(db_session), admin: User =
         client=visit.client,
         property=visit.property,
     )
+    remove_visit_event(db, google, visit)
     db.delete(visit)
     db.commit()

@@ -120,6 +120,8 @@ def visit_read(item: Visit, storage: Storage) -> VisitRead:
         created_by=user_ref(item.created_by),
         created_at=item.created_at,
         updated_at=item.updated_at,
+        google_synced=bool(item.google_event_id) and item.google_event_owner_id == item.assigned_to_id,
+        google_sync_error=item.google_sync_error,
     )
 
 

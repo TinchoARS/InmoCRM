@@ -18,6 +18,8 @@ from app.schemas.client import (
     ClientType,
     ClientUpdate,
 )
+from app.models.crm import Visit
+from app.services.google_calendar import GoogleApi, get_google_api, remove_events_where
 from app.services.client_access import (
     can_manage,
     get_visible_client_or_404,
@@ -240,12 +242,16 @@ def update_client_shares(
 
 @router.delete("/{client_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_client(
-    client_id: int, db: Session = Depends(db_session), current_user: User = Depends(get_current_user)
+    client_id: int,
+    db: Session = Depends(db_session),
+    google: GoogleApi = Depends(get_google_api),
+    current_user: User = Depends(get_current_user),
 ) -> None:
-    """Solo el dueño o un admin."""
+    """Solo el dueño o un admin. Sus visitas salen también de Google Calendar."""
     client = get_visible_client_or_404(db, client_id, current_user)
     if not can_manage(client, current_user):
         raise _forbidden("Solo quien cargó el cliente o un administrador puede eliminarlo")
 
+    remove_events_where(db, google, Visit.client_id == client.id)
     db.delete(client)
     db.commit()
