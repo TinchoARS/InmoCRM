@@ -124,7 +124,7 @@ export function VisitFormDialog({ visit, onClose, onChanged, ...fixed }: FixedPa
         {options.map(user => <option key={user.id} value={user.id}>{user.name}</option>)}
       </Select>
     </Field>
-    {usersStatus === "loading" && <p role="status" className="text-sm text-stone-400">Cargando responsables…</p>}
+    {usersStatus === "loading" && <p role="status" className="text-sm text-subtle">Cargando responsables…</p>}
     {usersStatus === "error" && <div>
       <FieldError error="No se pudieron cargar los responsables." />
       <Button type="button" variant="ghost" className="min-h-11 px-2" onClick={() => {
@@ -136,7 +136,7 @@ export function VisitFormDialog({ visit, onClose, onChanged, ...fixed }: FixedPa
       <textarea className={textareaClass} rows={3} value={notes}
         onChange={event => { setNotes(event.target.value); setConflict(undefined); }} />
     </Field>
-    {conflict && <section className="space-y-2 rounded-2xl border border-amber-300/30 bg-amber-300/10 p-3 text-sm text-amber-100">
+    {conflict && <section className="space-y-2 rounded-2xl border border-honey/30 bg-honey-soft p-3 text-sm text-honey">
       <p role="alert" className="font-semibold [overflow-wrap:anywhere]">{conflict.body.detail}</p>
       <ul className="space-y-2">
         {conflict.body.conflicts.map(item => <li key={item.id} className="[overflow-wrap:anywhere]">

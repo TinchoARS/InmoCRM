@@ -56,6 +56,8 @@ class ClientUpdate(BaseModel):
     notes: str | None = None
     # Si viene, reemplaza la lista de propiedades del propietario ([] las desvincula).
     property_ids: PropertyIds | None = None
+    # Nuevo dueño del cliente. Solo admin (si no: 403).
+    owner_id: int | None = None
 
 
 class ClientRead(BaseModel):

@@ -54,5 +54,5 @@ def dashboard(
             ),
             agenda=_count(db, my_agenda),
         ),
-        agenda=[visit_read(item, storage) for item in upcoming],
+        agenda=[visit_read(item, storage, current_user) for item in upcoming],
     )

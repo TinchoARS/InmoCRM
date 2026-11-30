@@ -179,13 +179,15 @@ def test_reorder_cover_and_delete_images(client, employee_client, property_id, s
     incomplete = client.put(f"/api/properties/{property_id}/images/order", json={"image_ids": ids[:2]})
     assert incomplete.status_code == 400
 
-    cover = employee_client.post(f"/api/properties/{property_id}/images/{ids[1]}/cover")
+    # La galería la edita quien cargó la propiedad (acá, el admin) o un admin.
+    assert employee_client.post(f"/api/properties/{property_id}/images/{ids[1]}/cover").status_code == 403
+    cover = client.post(f"/api/properties/{property_id}/images/{ids[1]}/cover")
     assert cover.status_code == 200
     assert cover.json()[0]["id"] == ids[1]
     assert client.get(f"/api/properties/{property_id}").json()["cover"]["id"] == ids[1]
 
-    # Los empleados pueden borrar fotos (no propiedades).
-    assert employee_client.delete(f"/api/properties/{property_id}/images/{ids[1]}").status_code == 204
+    assert employee_client.delete(f"/api/properties/{property_id}/images/{ids[1]}").status_code == 403
+    assert client.delete(f"/api/properties/{property_id}/images/{ids[1]}").status_code == 204
     remaining = client.get(f"/api/properties/{property_id}").json()["images"]
     assert [image["position"] for image in remaining] == [0, 1]
     assert ids[1] not in [image["id"] for image in remaining]

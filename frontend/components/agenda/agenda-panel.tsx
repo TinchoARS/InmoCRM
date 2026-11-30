@@ -51,39 +51,42 @@ export function AgendaPanel() {
 
   return <div className="grid min-w-0 gap-4">
     <header className="flex flex-wrap items-center justify-between gap-3">
-      <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Agenda</h1>
+      <h1 className="page-title">Agenda</h1>
       <Button type="button" className="min-h-11 gap-2" onClick={() => setScheduling(true)}>
         <CalendarPlus size={17} aria-hidden="true" /> Agendar visita
       </Button>
     </header>
 
-    {currentUser.isAdmin && <div className="grid min-w-0 gap-2 sm:max-w-xs">
-      <label htmlFor="agenda-assignee" className="text-sm text-stone-300">Responsable</label>
-      <Select id="agenda-assignee" value={assignedTo} className="min-h-11 min-w-0 text-base"
-        onChange={event => {
-          setSelectedUser(Number(event.target.value));
-          refreshVisits();
-        }}>
-        <option value={ownId}>{currentUser.name} (vos)</option>
-        {users?.filter(user => user.id !== ownId).map(user =>
-          <option key={user.id} value={user.id}>{user.name}</option>)}
-      </Select>
-      {!users && !usersError && <p role="status" className="text-sm text-stone-400">Cargando responsables…</p>}
-      {usersError && <LoadError message="No se pudieron cargar los responsables." onRetry={() => {
-        setUsersError(false);
-        setAttempt(value => value + 1);
-      }} />}
-    </div>}
-
-    <div role="group" aria-label="Período de la agenda"
-      className="grid grid-cols-2 gap-1 rounded-2xl border border-white/10 bg-white/5 p-1 sm:w-72">
-      {periods.map(({ id, label }) => <Button key={id} type="button" aria-pressed={period === id}
-        variant={period === id ? "default" : "ghost"} className="min-h-11 min-w-0 px-2"
-        onClick={() => {
-          if (period === id) return;
-          setPeriod(id);
-          refreshVisits();
-        }}>{label}</Button>)}
+    <div className="grid min-w-0 gap-3 sm:flex sm:flex-wrap sm:items-start">
+      {currentUser.isAdmin && <div className="grid min-w-0 gap-2 sm:w-64">
+        <label htmlFor="agenda-assignee" className="text-sm text-secondary">Responsable</label>
+        <Select id="agenda-assignee" value={assignedTo} className="min-w-0"
+          onChange={event => {
+            setSelectedUser(Number(event.target.value));
+            refreshVisits();
+          }}>
+          <option value={ownId}>{currentUser.name} (vos)</option>
+          {users?.filter(user => user.id !== ownId).map(user =>
+            <option key={user.id} value={user.id}>{user.name}</option>)}
+        </Select>
+        {!users && !usersError && <p role="status" className="text-sm text-subtle">Cargando responsables…</p>}
+        {usersError && <LoadError message="No se pudieron cargar los responsables." onRetry={() => {
+          setUsersError(false);
+          setAttempt(value => value + 1);
+        }} />}
+      </div>}
+      <fieldset className="grid min-w-0 gap-2 sm:w-64">
+        <legend className="mb-2 text-sm text-secondary">Período</legend>
+        <div className="grid grid-cols-2 gap-1 rounded-xl border border-line bg-surface p-1">
+          {periods.map(({ id, label }) => <Button key={id} type="button" aria-pressed={period === id}
+            variant={period === id ? "default" : "ghost"} className="min-w-0 rounded-lg px-2"
+            onClick={() => {
+              if (period === id) return;
+              setPeriod(id);
+              refreshVisits();
+            }}>{label}</Button>)}
+        </div>
+      </fieldset>
     </div>
 
     {assignedTo === ownId && <GoogleCalendarCard onChanged={refreshVisits} />}
@@ -118,10 +121,14 @@ function AgendaVisits({ assignedTo, period, now, revision, onChanged }: {
       if (group) group.push(visit);
       else days.set(day, [visit]);
     }
-    return Array.from(days, ([day, group]) => <section key={day} className="grid min-w-0 gap-2 pb-2">
-      <h2 className="font-semibold">{day === today ? "Hoy" : day === tomorrow ? "Mañana" : formatDay(group[0].scheduled_at)}</h2>
-      {group.map(visit => <VisitCard key={visit.id} visit={visit} onChanged={onChanged} />)}
-    </section>);
+    return <div className="grid min-w-0 items-start gap-4 xl:grid-cols-2">
+      {Array.from(days, ([day, group]) => <section key={day} className="grid min-w-0 gap-2">
+        <h2 className="justify-self-start rounded-full bg-forest-soft px-3 py-1.5 text-sm font-semibold text-forest">
+          {day === today ? "Hoy" : day === tomorrow ? "Mañana" : formatDay(group[0].scheduled_at)}
+        </h2>
+        {group.map(visit => <VisitCard key={visit.id} visit={visit} onChanged={onChanged} />)}
+      </section>)}
+    </div>;
   }
 
   return <PagedList data={visits} renderItems={renderDays}

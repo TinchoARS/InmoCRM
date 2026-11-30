@@ -116,7 +116,7 @@ export function PropertyImageUpload({ id, count, busy, onBusy, onImages, onRecon
     <div className="space-y-3">
       <input hidden ref={picker} type="file" multiple accept={limits.accept} onChange={select} />
       <Button disabled={busy || full} className="min-h-11 w-full gap-2 disabled:opacity-45 sm:w-auto" onClick={() => picker.current?.click()}><Images size={17} />Elegir fotos</Button>
-      <div className={`hidden items-center justify-center gap-3 rounded-2xl border border-dashed p-5 text-sm md:flex ${dragging ? "border-white bg-white/10" : "border-white/20 text-stone-400"}`}
+      <div className={`hidden items-center justify-center gap-3 rounded-2xl border border-dashed p-5 text-sm md:flex ${dragging ? "border-brand bg-hover" : "border-edge text-subtle"}`}
         onDragOver={event => { event.preventDefault(); if (!busy && !full) setDragging(true); }}
         onDragLeave={() => setDragging(false)} onDrop={event => {
           event.preventDefault();
@@ -125,17 +125,17 @@ export function PropertyImageUpload({ id, count, busy, onBusy, onImages, onRecon
         }}>
         <Upload size={20} /> Arrastrá las fotos acá
       </div>
-      <p className="text-xs leading-5 text-stone-400">{full ? `Llegaste al máximo de ${limits.maxPerProperty} fotos.` :
+      <p className="text-xs leading-5 text-subtle">{full ? `Llegaste al máximo de ${limits.maxPerProperty} fotos.` :
         `JPG, PNG, WebP o HEIC · Hasta ${limits.maxMb} MB por foto · Tandas de ${limits.maxPerUpload}`}</p>
-      {progress && <div className="space-y-2 rounded-xl bg-black/25 p-3">
+      {progress && <div className="space-y-2 rounded-xl bg-muted p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span role="status" className="text-sm">Tanda {progress.batch} de {progress.total} · {progress.percent === 100 ? "Procesando fotos…" : `${progress.percent}%`}</span>
           {progress.percent < 100 && <Button variant="secondary" onClick={() => abort.current?.()}>Cancelar subida</Button>}
         </div>
         <progress className="block h-2 w-full accent-white" aria-label="Progreso de la tanda" max={100} value={progress.percent} />
       </div>}
-      {error && <p role="alert" className="break-words text-sm text-red-300">{error}</p>}
-      {notice && <p role="status" className="text-sm text-stone-300">{notice}</p>}
+      {error && <p role="alert" className="break-words text-sm text-danger">{error}</p>}
+      {notice && <p role="status" className="text-sm text-secondary">{notice}</p>}
     </div>
   );
 }

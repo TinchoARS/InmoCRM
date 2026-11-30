@@ -11,10 +11,10 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       <button
         ref={ref}
         className={cn(
-          "inline-flex items-center justify-center rounded-2xl px-4 py-3 text-sm font-medium transition",
-          variant === "default" && "bg-white text-slate-950 hover:opacity-90",
-          variant === "secondary" && "border border-white/10 bg-white/5 text-white hover:bg-white/10",
-          variant === "ghost" && "text-stone-300 hover:bg-white/5 hover:text-white",
+          "inline-flex min-h-11 items-center justify-center rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60",
+          variant === "default" && "bg-brand text-white shadow-sm enabled:hover:bg-brand-strong",
+          variant === "secondary" && "border border-edge bg-surface text-ink enabled:hover:bg-hover",
+          variant === "ghost" && "text-copy enabled:hover:bg-hover",
           className
         )}
         {...props}

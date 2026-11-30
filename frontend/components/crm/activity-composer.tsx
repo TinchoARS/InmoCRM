@@ -51,10 +51,10 @@ export function ActivityComposer({ clientId, propertyId, onChanged, onClose }: (
     submit();
   }
 
-  return <form onSubmit={handleSubmit} className="rounded-3xl border border-white/10 bg-white/5 p-3">
+  return <form onSubmit={handleSubmit} className="rounded-3xl border border-line bg-surface p-3">
     <fieldset className="min-w-0 space-y-3" disabled={saving}>
       {fields}
-      {message && <p role="alert" className="break-words text-sm text-red-300">{message}</p>}
+      {message && <p role="alert" className="break-words text-sm text-danger">{message}</p>}
       <Button type="submit" className="min-h-11 disabled:opacity-60">{saving ? "Guardando…" : "Guardar"}</Button>
     </fieldset>
   </form>;

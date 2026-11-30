@@ -28,6 +28,13 @@ AutoActivityKind = Literal[
     "cliente_compartido",
     "propietario_asignado",
     "propietario_quitado",
+    "cliente_creado",
+    "cliente_reasignado",
+    "cliente_actualizado",
+    "cliente_eliminado",
+    "propiedad_creada",
+    "propiedad_actualizada",
+    "propiedad_eliminada",
 ]
 ActivityKind = ManualActivityKind | AutoActivityKind
 MANUAL_ACTIVITY_KINDS: tuple[str, ...] = ManualActivityKind.__args__  # type: ignore[attr-defined]
@@ -99,6 +106,8 @@ class InterestRead(BaseModel):
     created_by: UserRef | None
     created_at: datetime
     updated_at: datetime
+    # Si el usuario de la sesión lo puede borrar (editar: cualquiera que vea el cliente).
+    can_delete: bool = False
 
 
 class InterestListResponse(_Listing):
@@ -149,6 +158,8 @@ class VisitRead(BaseModel):
     # Google Calendar del responsable: si la visita ya está como evento y, si falló, por qué.
     google_synced: bool = False
     google_sync_error: str | None = None
+    # Si el usuario de la sesión la puede editar (reprogramar, cerrar, cancelar).
+    can_edit: bool = False
 
 
 class VisitListResponse(_Listing):
@@ -193,6 +204,8 @@ class ProposalRead(BaseModel):
     created_by: UserRef | None
     created_at: datetime
     updated_at: datetime
+    # Si el usuario de la sesión la puede editar.
+    can_edit: bool = False
 
 
 class ProposalListResponse(_Listing):

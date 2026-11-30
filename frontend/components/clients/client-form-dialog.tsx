@@ -102,9 +102,9 @@ export function ClientFormDialog({ client, onClose, onSubmit }: {
 
   return (
     <PropertyDialog titleId="client-form-title" onClose={() => { if (!saving) onClose(); }}
-      className="h-dvh max-h-dvh w-full max-w-none sm:h-auto sm:max-h-[90dvh] sm:max-w-2xl sm:rounded-3xl sm:border sm:border-white/10">
+      className="h-dvh max-h-dvh w-full max-w-none sm:h-auto sm:max-h-[90dvh] sm:max-w-2xl sm:rounded-3xl sm:border sm:border-line">
       <form noValidate onSubmit={handleSubmit} className="flex h-full max-h-[inherit] flex-col">
-        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-4 py-2 sm:px-5 sm:py-3">
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-4 py-2 sm:px-5 sm:py-3">
           <h2 id="client-form-title" className="text-xl font-semibold">{client ? "Editar cliente" : "Nuevo cliente"}</h2>
           <Button type="button" variant="ghost" aria-label="Cerrar" className="size-11 shrink-0 p-0"
             disabled={saving} onClick={onClose}>
@@ -113,7 +113,7 @@ export function ClientFormDialog({ client, onClose, onSubmit }: {
         </header>
 
         <fieldset ref={scrollArea} disabled={saving} className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:flex-auto sm:p-5">
-          {message && <p role="alert" className="mb-4 break-words rounded-xl bg-red-400/10 p-3 text-sm text-red-200">{message}</p>}
+          {message && <p role="alert" className="mb-4 break-words rounded-xl bg-danger-soft p-3 text-sm text-danger">{message}</p>}
           <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
             {FIELDS.map(({ name, label, options, type, autoComplete, required, wide }) => {
               const id = `client-${name}`;
@@ -134,27 +134,27 @@ export function ClientFormDialog({ client, onClose, onSubmit }: {
 
               return (
                 <div key={name} className={`grid min-w-0 content-start gap-1.5 ${wide ? "sm:col-span-2" : ""}`}>
-                  <label htmlFor={id} className="text-sm text-stone-300">
-                    {label}{required && <span aria-hidden="true" className="text-red-300"> *</span>}
+                  <label htmlFor={id} className="text-sm text-secondary">
+                    {label}{required && <span aria-hidden="true" className="text-danger"> *</span>}
                   </label>
                   {options ? (
-                    <Select {...props} className="min-w-0 text-base aria-[invalid=true]:border-red-400">
+                    <Select {...props} className="min-w-0 text-base aria-[invalid=true]:border-danger-line">
                       {Object.entries(options).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
                     </Select>
                   ) : name === "notes" ? (
                     <textarea {...props} rows={4}
-                      className="min-w-0 w-full rounded-2xl border border-white/10 bg-black/30 p-3 text-base outline-none focus:border-white/25 aria-[invalid=true]:border-red-400" />
+                      className="min-w-0 w-full rounded-xl border border-edge bg-field p-3 text-base focus:border-brand aria-[invalid=true]:border-danger-line" />
                   ) : (
                     <Input {...props} type={type ?? "text"} inputMode={type} autoComplete={autoComplete}
-                      className="min-w-0 text-base aria-[invalid=true]:border-red-400" />
+                      className="min-w-0 text-base aria-[invalid=true]:border-danger-line" />
                   )}
-                  {error && <p id={`${id}-error`} className="break-words text-sm text-red-300">{error}</p>}
+                  {error && <p id={`${id}-error`} className="break-words text-sm text-danger">{error}</p>}
                 </div>
               );
             })}
           </div>
           {form.client_type === "propietario" && (
-            <section id="client-properties" aria-labelledby="client-properties-title" className="mt-4 grid min-w-0 gap-2 border-t border-white/10 pt-4">
+            <section id="client-properties" aria-labelledby="client-properties-title" className="mt-4 grid min-w-0 gap-2 border-t border-line pt-4">
               <h3 id="client-properties-title" className="font-semibold">Propiedades</h3>
               <PropertyPicker label="Agregar una propiedad" value={null} error={errors.property_ids}
                 excluded={form.owned_properties} onChange={property => {
@@ -167,7 +167,7 @@ export function ClientFormDialog({ client, onClose, onSubmit }: {
                   setErrors(current => ({ ...current, property_ids: "" }));
                 }} />
               {form.owned_properties.length > 0 && (
-                <ul className="divide-y divide-white/10 rounded-xl border border-white/10">
+                <ul className="divide-y divide-line rounded-xl border border-line">
                   {form.owned_properties.map(property => (
                     <li key={property.id} className="flex min-w-0 items-center justify-between gap-2 pl-3">
                       <span className="min-w-0 text-sm [overflow-wrap:anywhere]">{property.address}</span>
@@ -184,7 +184,7 @@ export function ClientFormDialog({ client, onClose, onSubmit }: {
           )}
         </fieldset>
 
-        <footer className="flex shrink-0 justify-end gap-2 border-t border-white/10 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pt-4">
+        <footer className="flex shrink-0 justify-end gap-2 border-t border-line px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pt-4">
           <Button type="button" variant="secondary" className="min-h-11 flex-1 sm:flex-none" disabled={saving} onClick={onClose}>Cancelar</Button>
           <Button type="submit" className="min-h-11 flex-1 disabled:opacity-60 sm:flex-none" disabled={saving}>
             {saving ? "Guardando…" : "Guardar"}

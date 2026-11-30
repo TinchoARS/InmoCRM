@@ -41,8 +41,8 @@ export function SearchPicker<T extends { id: number }>({ label, placeholder, val
     <div className="grid min-w-0 gap-1.5">
       {value ? (
         <>
-          <p className="text-sm text-stone-300">{label}</p>
-          <div className="flex min-w-0 items-center gap-2 rounded-2xl border border-white/10 p-2">
+          <p className="text-sm text-secondary">{label}</p>
+          <div className="flex min-w-0 items-center gap-2 rounded-2xl border border-line p-2">
             <div className="flex min-w-0 flex-1 items-center gap-2">{render(value)}</div>
             <Button type="button" variant="ghost" className="min-h-11 shrink-0 px-2"
               aria-label={`Cambiar ${label.toLowerCase()}`} onClick={() => onChange(null)}>Cambiar</Button>
@@ -50,9 +50,9 @@ export function SearchPicker<T extends { id: number }>({ label, placeholder, val
         </>
       ) : (
         <>
-          <label htmlFor={id} className="text-sm text-stone-300">{label}</label>
+          <label htmlFor={id} className="text-sm text-secondary">{label}</label>
           <div className="relative min-w-0">
-            <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-4 text-stone-400" />
+            <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-4 text-subtle" />
             <Input id={id} type="search" autoComplete="off" placeholder={placeholder} value={query}
               className="min-w-0 pl-9 text-base" aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined}
               onChange={event => {
@@ -61,14 +61,14 @@ export function SearchPicker<T extends { id: number }>({ label, placeholder, val
                 setQuery(next);
               }} />
           </div>
-          {term && !current && <p role="status" className="text-sm text-stone-400">Buscando…</p>}
-          {term && current?.error && <p role="alert" className="break-words text-sm text-red-300">{current.error}</p>}
-          {term && current?.items?.length === 0 && <p role="status" className="text-sm text-stone-400">Sin resultados</p>}
+          {term && !current && <p role="status" className="text-sm text-subtle">Buscando…</p>}
+          {term && current?.error && <p role="alert" className="break-words text-sm text-danger">{current.error}</p>}
+          {term && current?.items?.length === 0 && <p role="status" className="text-sm text-subtle">Sin resultados</p>}
           {term && Boolean(current?.items?.length) && (
-            <ul className="max-h-52 divide-y divide-white/10 overflow-y-auto rounded-2xl border border-white/10">
+            <ul className="max-h-52 divide-y divide-line overflow-y-auto rounded-2xl border border-line">
               {current?.items?.map(item => (
                 <li key={item.id}>
-                  <button type="button" className="flex min-h-11 w-full min-w-0 items-center gap-2 px-3 py-2 text-left hover:bg-white/10"
+                  <button type="button" className="flex min-h-11 w-full min-w-0 items-center gap-2 px-3 py-2 text-left hover:bg-hover"
                     onClick={() => { onChange(item); setQuery(""); setResult(undefined); }}>{render(item)}</button>
                 </li>
               ))}
@@ -76,7 +76,7 @@ export function SearchPicker<T extends { id: number }>({ label, placeholder, val
           )}
         </>
       )}
-      {error && <p id={`${id}-error`} className="break-words text-sm text-red-300">{error}</p>}
+      {error && <p id={`${id}-error`} className="break-words text-sm text-danger">{error}</p>}
     </div>
   );
 }

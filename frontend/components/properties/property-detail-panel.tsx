@@ -6,18 +6,18 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Pencil, Trash2 } from "lucide-react";
 import { RelationTabs } from "@/components/crm/relation-tabs";
 import { useCurrentUser } from "@/components/current-user";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ApiError } from "@/lib/http";
 import { deleteProperty, fetchProperty } from "@/lib/properties-api";
 import {
-  PROPERTY_OPERATION_LABELS, PROPERTY_STATUS_LABELS, PROPERTY_TYPE_LABELS,
+  PROPERTY_OPERATION_LABELS, PROPERTY_TYPE_LABELS,
   type PropertyDetail, type PropertyImage
 } from "@/types/property";
 import { DeleteConfirmation } from "./delete-confirmation";
 import { PropertyFormDialog } from "./property-form-dialog";
 import { PropertyGallery } from "./property-gallery";
+import { PropertyStatusBadge } from "./property-status-badge";
 
 export function PropertyDetailPanel({ id }: { id: number }) {
   const router = useRouter();
@@ -46,20 +46,20 @@ export function PropertyDetailPanel({ id }: { id: number }) {
 
   return (
     <>
-      <Link href="/dashboard/propiedades" className="inline-flex min-h-11 items-center gap-2 text-sm text-stone-300 hover:text-white">
+      <Link href="/dashboard/propiedades" className="inline-flex min-h-11 items-center gap-2 text-sm text-secondary hover:text-ink">
         <ArrowLeft size={16} />Volver a propiedades
       </Link>
       {error ? <Card className="space-y-3 p-5">
-        <p role="alert" className="text-red-300">{error}</p>
+        <p role="alert" className="text-danger">{error}</p>
         <Button variant="secondary" onClick={() => setAttempt(value => value + 1)}>Reintentar</Button>
-      </Card> : !property ? <p role="status" className="text-stone-400">Cargando propiedad…</p> : (
+      </Card> : !property ? <p role="status" className="text-subtle">Cargando propiedad…</p> : (
         <div className="min-w-0 space-y-6">
           <Card className="space-y-5 break-words p-5 sm:p-6">
             <div className="space-y-2">
-              <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{property.address}</h1>
-              <p className="text-stone-400">{PROPERTY_TYPE_LABELS[property.property_type]} · {PROPERTY_OPERATION_LABELS[property.operation_type]} · {property.city}</p>
-              <p className="text-sm text-stone-400">{property.created_by ? `Cargada por ${property.created_by.name}` : "Cargada por: sin dato"}</p>
-              <Badge>{PROPERTY_STATUS_LABELS[property.status]}</Badge>
+              <h1 className="page-title text-xl [overflow-wrap:anywhere] sm:text-5xl">{property.address}</h1>
+              <p className="text-subtle">{PROPERTY_TYPE_LABELS[property.property_type]} · {PROPERTY_OPERATION_LABELS[property.operation_type]} · {property.city}</p>
+              <p className="text-sm text-subtle">{property.created_by ? `Cargada por ${property.created_by.name}` : "Cargada por: sin dato"}</p>
+              <PropertyStatusBadge status={property.status} />
             </div>
             {property.owner_client && (
               <div className="flex flex-wrap items-center gap-x-3 text-sm [overflow-wrap:anywhere]">
@@ -69,29 +69,33 @@ export function PropertyDetailPanel({ id }: { id: number }) {
                 </Link>
                 {property.owner_client.phone && (
                   <a href={`tel:${property.owner_client.phone.trim().replace(/[^+\d]/g, "")}`}
-                    className="inline-flex min-h-11 min-w-0 items-center text-stone-300 underline underline-offset-4">
+                    className="inline-flex min-h-11 min-w-0 items-center text-secondary underline underline-offset-4">
                     {property.owner_client.phone}
                   </a>
                 )}
               </div>
             )}
             <div className="flex flex-wrap gap-2">
-              <Button disabled={galleryBusy} className="min-h-11 gap-2 disabled:opacity-45" onClick={() => setEditing(true)}><Pencil size={16} />Editar</Button>
-              {isAdmin && <Button variant="ghost" disabled={galleryBusy} className="min-h-11 gap-2 px-3 text-red-200 disabled:opacity-45" onClick={() => setDeleting(true)}><Trash2 size={16} />Eliminar propiedad</Button>}
+              {property.can_edit && <Button disabled={galleryBusy} className="min-h-11 gap-2 disabled:opacity-45" onClick={() => setEditing(true)}><Pencil size={16} />Editar</Button>}
+              {isAdmin && <Button variant="ghost" disabled={galleryBusy} className="min-h-11 gap-2 px-3 text-danger disabled:opacity-45" onClick={() => setDeleting(true)}><Trash2 size={16} />Eliminar propiedad</Button>}
             </div>
-            <dl className="grid grid-cols-2 gap-4 border-y border-white/10 py-4 sm:grid-cols-4">
+            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {[
                 ["Precio", property.price === null ? "Sin precio" : `${property.currency} ${property.price.toLocaleString("es-AR")}`],
                 ["Superficie", property.area_m2 === null ? "Sin indicar" : `${property.area_m2.toLocaleString("es-AR")} m²`],
                 ["Dormitorios", property.bedrooms ?? "Sin indicar"],
                 ["Baños", property.bathrooms ?? "Sin indicar"]
-              ].map(([label, value]) => <div key={label}><dt className="text-xs text-stone-400">{label}</dt><dd className="mt-1 font-medium">{value}</dd></div>)}
+              ].map(([label, value], index) => (
+                <div key={label} className={`min-w-0 rounded-xl p-3 ${index === 0 ? "bg-brand-soft text-brand-strong" : "bg-field"}`}>
+                  <dt className="text-xs font-medium">{label}</dt><dd className="mt-1 font-semibold [overflow-wrap:anywhere]">{value}</dd>
+                </div>
+              ))}
             </dl>
-            {property.description && <p className="whitespace-pre-line text-sm leading-6 text-stone-300">{property.description}</p>}
+            {property.description && <p className="whitespace-pre-line text-sm leading-6 text-secondary">{property.description}</p>}
           </Card>
-          <PropertyGallery id={id} address={property.address} images={property.images} onImages={updateImages} busy={galleryBusy} onBusy={setGalleryBusy} />
+          <PropertyGallery id={id} canEdit={property.can_edit} address={property.address} images={property.images} onImages={updateImages} busy={galleryBusy} onBusy={setGalleryBusy} />
           <RelationTabs key={property.id} propertyId={property.id} propertyAddress={property.address} propertyCurrency={property.currency} />
-          {editing && <PropertyFormDialog property={property} onClose={() => setEditing(false)} onSaved={saved => {
+          {property.can_edit && editing && <PropertyFormDialog property={property} onClose={() => setEditing(false)} onSaved={saved => {
             setProperty(saved);
             setEditing(false);
           }} />}

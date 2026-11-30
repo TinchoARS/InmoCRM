@@ -37,16 +37,16 @@ export function GoogleCalendarCard({ onChanged }: { onChanged: () => void }) {
 
   if (!calendar) {
     return loadError ? <div className="flex flex-wrap items-center gap-2">
-      <p role="alert" className="min-w-0 text-sm text-red-200 [overflow-wrap:anywhere]">{loadError}</p>
+      <p role="alert" className="min-w-0 text-sm text-danger [overflow-wrap:anywhere]">{loadError}</p>
       <Button type="button" variant="secondary" className="min-h-11" onClick={() => {
         setLoadError("");
         setAttempt(value => value + 1);
       }}>Reintentar</Button>
-    </div> : <p role="status" className="text-sm text-stone-400">Consultando Google Calendar…</p>;
+    </div> : <p role="status" className="text-sm text-subtle">Consultando Google Calendar…</p>;
   }
 
   if (!calendar.enabled) {
-    return <p className="text-sm text-stone-400">La sincronización con Google Calendar no está configurada en el servidor.</p>;
+    return <p className="text-sm text-subtle">La sincronización con Google Calendar no está configurada en el servidor.</p>;
   }
 
   const revoked = calendar.status === "revocado";
@@ -99,23 +99,23 @@ export function GoogleCalendarCard({ onChanged }: { onChanged: () => void }) {
   return <Card className="min-w-0 px-3">
     <details className="group">
       <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 py-2 [&::-webkit-details-marker]:hidden">
-        <Calendar size={17} className="shrink-0 text-stone-300" aria-hidden="true" />
+        <Calendar size={17} className="shrink-0 text-secondary" aria-hidden="true" />
         <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-sm">
           <span className="font-medium">Google Calendar</span>
-          <span className={revoked ? "text-xs text-amber-200" : "text-xs text-stone-300"}>
+          <span className={revoked ? "text-xs text-honey" : "text-xs text-secondary"}>
             {revoked ? "Acceso revocado" : connected ? "Conectado" : "Sin conectar"}
           </span>
         </span>
-        <ChevronDown size={16} className="shrink-0 text-stone-300 group-open:rotate-180" aria-hidden="true" />
+        <ChevronDown size={16} className="shrink-0 text-secondary group-open:rotate-180" aria-hidden="true" />
       </summary>
-      <div className="grid min-w-0 gap-3 border-t border-white/10 py-3">
+      <div className="grid min-w-0 gap-3 border-t border-line py-3">
         {connected ? <>
-          <p className="text-sm text-stone-200 [overflow-wrap:anywhere]">Conectado como {calendar.google_email}</p>
+          <p className="text-sm text-copy [overflow-wrap:anywhere]">Conectado como {calendar.google_email}</p>
           <div className="grid min-w-0 gap-2">
             <h2 className="text-sm font-medium">Avisos</h2>
             <ul className="flex flex-wrap gap-2">
               {calendar.reminder_minutes.map(minutes => <li key={minutes}
-                className="inline-flex max-w-full items-center rounded-2xl border border-white/10 bg-white/5 pl-3 text-sm">
+                className="inline-flex max-w-full items-center rounded-xl border border-line bg-field pl-3 text-sm">
                 {reminderLabel(minutes)}
                 <Button type="button" variant="ghost" className="size-11 shrink-0 p-0"
                   aria-label={`Quitar aviso de ${reminderLabel(minutes)}`} disabled={mutation.saving}
@@ -134,26 +134,26 @@ export function GoogleCalendarCard({ onChanged }: { onChanged: () => void }) {
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="secondary" className="min-h-11" disabled={mutation.saving}
               onClick={sync}>Sincronizar ahora</Button>
-            <Button type="button" variant="ghost" className="min-h-11 text-red-200" disabled={mutation.saving}
+            <Button type="button" variant="ghost" className="min-h-11 text-danger" disabled={mutation.saving}
               onClick={() => { mutation.clearErrors(); setConfirming(true); }}>Desconectar</Button>
           </div>
         </> : <>
           {revoked
-            ? <p role="alert" className="text-sm text-amber-200 [overflow-wrap:anywhere]">
+            ? <p role="alert" className="text-sm text-honey [overflow-wrap:anywhere]">
               {calendar.last_error ?? "Google revocó el acceso a tu calendario."}
             </p>
-            : <p className="text-sm text-stone-300">Conectá tu Google Calendar y tus visitas aparecen solas, con aviso en el celular.</p>}
+            : <p className="text-sm text-secondary">Conectá tu Google Calendar y tus visitas aparecen solas, con aviso en el celular.</p>}
           <Button type="button" className="min-h-11 justify-self-start" disabled={connecting}
             onClick={connect}>{connecting ? "Abriendo Google…" : revoked ? "Volver a conectar" : "Conectar Google Calendar"}</Button>
         </>}
-        {notice && <p role="status" className="text-sm text-stone-200">{notice}</p>}
-        {!confirming && mutation.message && <p role="alert" className="text-sm text-red-200 [overflow-wrap:anywhere]">{mutation.message}</p>}
+        {notice && <p role="status" className="text-sm text-copy">{notice}</p>}
+        {!confirming && mutation.message && <p role="alert" className="text-sm text-danger [overflow-wrap:anywhere]">{mutation.message}</p>}
       </div>
     </details>
     {confirming && <CrmDialog title="Desconectar Google Calendar" submitLabel="Desconectar"
       saving={mutation.saving} message={mutation.message} onSubmit={disconnect}
       onClose={() => { setConfirming(false); mutation.clearErrors(); }}>
-      <p className="text-stone-300">Se van a borrar de tu Google Calendar los eventos de tus próximas visitas.</p>
+      <p className="text-secondary">Se van a borrar de tu Google Calendar los eventos de tus próximas visitas.</p>
     </CrmDialog>}
   </Card>;
 }

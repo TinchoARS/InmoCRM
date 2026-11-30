@@ -51,6 +51,15 @@ export function updateClient(id: number, data: ClientFormData): Promise<Client> 
 }
 
 /** Comparte el cliente: lista completa de compañeros ([] deja de compartir). Solo el dueño o un admin. */
+/** Pasa el cliente a otro usuario. Solo admin (si no: 403); usuario inexistente o desactivado: 422 en owner_id. */
+export function reassignClientOwner(id: number, ownerId: number): Promise<Client> {
+  return apiRequest(
+    `/clients/${id}`,
+    { method: "PATCH", json: { owner_id: ownerId } },
+    "No se pudo cambiar el dueño del cliente"
+  );
+}
+
 export function updateClientShares(id: number, userIds: number[]): Promise<Client> {
   return apiRequest(
     `/clients/${id}/shares`,

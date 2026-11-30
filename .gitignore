@@ -22,3 +22,10 @@ backend/uploads/properties/*
 # logs y artefactos locales
 run-logs/
 *.tsbuildinfo
+
+# tests de punta a punta (Playwright)
+backend/uploads-e2e/
+frontend/.next-e2e/
+frontend/test-results/
+frontend/playwright-report/
+frontend/e2e/screenshots/

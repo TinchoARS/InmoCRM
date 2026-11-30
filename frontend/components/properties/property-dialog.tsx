@@ -22,7 +22,7 @@ export function PropertyDialog({ titleId, className, onClose, children }: {
   }, []);
 
   return (
-    <dialog ref={ref} aria-labelledby={titleId} className={`!m-auto overflow-hidden bg-[#10151b] p-0 text-white backdrop:bg-black/75 ${className}`}
+    <dialog ref={ref} aria-labelledby={titleId} className={`!m-auto overflow-hidden bg-surface p-0 text-ink backdrop:bg-black/75 ${className}`}
       onCancel={(event) => { event.preventDefault(); onClose(); }}>
       {children}
     </dialog>

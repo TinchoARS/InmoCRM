@@ -67,8 +67,8 @@ Todo cambio de un agente externo lo revisa Claude Code antes de darlo por termin
 | 3 | Cierre de propiedades: recuperar cambios perdidos, galería de imágenes en alta calidad con variantes, storage intercambiable (local / R2), seguridad básica (usuarios en la base, roles admin y empleado, endpoints protegidos) y tests | Hecha |
 | 4 | Relación cliente-propiedad: intereses, visitas, propuestas e historial de actividades | Hecha |
 | 5 | Agenda de visitas personal de cada usuario, sincronizada con su propio Google Calendar, y recordatorios desde Google | Hecha |
-| 6 | Pulido mobile y de UX, roles y permisos finos, tests de punta a punta con Playwright | Pendiente |
-| 7+ | Bot de AI con autonomía sobre el CRM | Futuro |
+| 6 | Pulido mobile y de UX, roles y permisos finos, tests de punta a punta con Playwright | Hecha |
+| 7+ | Bot de AI con autonomía sobre el CRM | En curso |
 
 ## Decisiones tomadas
 

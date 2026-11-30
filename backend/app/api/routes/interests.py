@@ -4,6 +4,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import db_session, get_current_user
+from app.services.permissions import can_delete_interest, forbidden
 from app.models.crm import Interest
 from app.models.user import User
 from app.schemas.crm import InterestCreate, InterestListResponse, InterestRead, InterestUpdate
@@ -45,7 +46,7 @@ def list_interests(
         query.order_by(Interest.updated_at.desc(), Interest.id.desc()).offset((page - 1) * page_size).limit(page_size)
     ).unique()
     return InterestListResponse(
-        items=[interest_read(item, storage) for item in items], total=total, page=page, page_size=page_size
+        items=[interest_read(item, storage, current_user) for item in items], total=total, page=page, page_size=page_size
     )
 
 
@@ -80,7 +81,7 @@ def create_interest(
         db.rollback()
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=DUPLICATE) from None
     db.refresh(interest)
-    return interest_read(interest, storage)
+    return interest_read(interest, storage, current_user)
 
 
 @router.patch("/{interest_id}", response_model=InterestRead)
@@ -115,7 +116,7 @@ def update_interest(
         )
     db.commit()
     db.refresh(interest)
-    return interest_read(interest, storage)
+    return interest_read(interest, storage, current_user)
 
 
 @router.delete("/{interest_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -128,6 +129,8 @@ def delete_interest(
     if interest is None:
         raise not_found("Interés no encontrado")
     check_visible(interest.client, current_user, "Interés no encontrado")
+    if not can_delete_interest(interest, current_user):
+        raise forbidden("Solo quien cargó el interés, el dueño del cliente o un administrador pueden quitarlo")
     log_activity(
         db,
         kind="interes_eliminado",

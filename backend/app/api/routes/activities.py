@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import AwareDatetime
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -21,6 +22,7 @@ from app.services.crm import (
     not_found,
     visible_to,
 )
+from app.services.client_access import is_admin
 from app.services.storage import Storage, get_storage
 
 router = APIRouter()
@@ -32,6 +34,8 @@ def list_activities(
     property_id: int | None = Query(default=None),
     user_id: int | None = Query(default=None),
     kind: ActivityKind | None = Query(default=None),
+    date_from: AwareDatetime | None = Query(default=None, description="Desde (incluido), ISO con zona"),
+    date_to: AwareDatetime | None = Query(default=None, description="Hasta (excluido), ISO con zona"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=30, ge=1, le=100),
     db: Session = Depends(db_session),
@@ -40,6 +44,12 @@ def list_activities(
 ) -> ActivityListResponse:
     """Historial, de lo más nuevo a lo más viejo. Sin las actividades de clientes ajenos."""
     query = visible_to(select(Activity), Activity, current_user, also=Activity.client_id.is_(None))
+    if not is_admin(current_user):
+        query = query.where(Activity.admin_only.is_(False))
+    if date_from is not None:
+        query = query.where(Activity.occurred_at >= date_from)
+    if date_to is not None:
+        query = query.where(Activity.occurred_at < date_to)
     if client_id is not None:
         query = query.where(Activity.client_id == client_id)
     if property_id is not None:

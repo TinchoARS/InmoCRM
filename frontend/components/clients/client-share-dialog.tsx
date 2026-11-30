@@ -52,9 +52,9 @@ export function ClientShareDialog({ client, onClose, onSave }: {
 
   return (
     <PropertyDialog titleId="client-share-title" onClose={() => { if (!saving) onClose(); }}
-      className="max-h-[90dvh] w-[calc(100%_-_2rem)] max-w-md rounded-3xl border border-white/10">
+      className="max-h-[90dvh] w-[calc(100%_-_2rem)] max-w-md rounded-3xl border border-line">
       <form onSubmit={handleSubmit} className="flex max-h-[inherit] flex-col">
-        <header className="flex items-center justify-between gap-2 border-b border-white/10 p-3">
+        <header className="flex items-center justify-between gap-2 border-b border-line p-3">
           <h2 id="client-share-title" className="text-xl font-semibold">Compartir cliente</h2>
           <Button type="button" variant="ghost" aria-label="Cerrar" className="size-11 shrink-0 p-0"
             disabled={saving} onClick={onClose}><X size={20} aria-hidden="true" /></Button>
@@ -63,19 +63,19 @@ export function ClientShareDialog({ client, onClose, onSave }: {
           <legend className="sr-only">Compañeros con acceso al cliente</legend>
           {loadError ? (
             <div className="grid gap-2">
-              <p role="alert" className="break-words text-sm text-red-300">{loadError}</p>
+              <p role="alert" className="break-words text-sm text-danger">{loadError}</p>
               <Button type="button" variant="secondary" className="min-h-11 justify-self-start" onClick={() => {
                 setLoadError("");
                 setAttempt(value => value + 1);
               }}>Reintentar</Button>
             </div>
-          ) : !options ? <p role="status" className="text-sm text-stone-300">Cargando compañeros…</p>
-            : options.length === 0 ? <p className="text-sm text-stone-300">No hay compañeros disponibles.</p>
+          ) : !options ? <p role="status" className="text-sm text-secondary">Cargando compañeros…</p>
+            : options.length === 0 ? <p className="text-sm text-secondary">No hay compañeros disponibles.</p>
             : (
-              <ul className="divide-y divide-white/10">
+              <ul className="divide-y divide-line">
                 {options.map(user => (
                   <li key={user.id}>
-                    <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 py-2 hover:bg-white/5">
+                    <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 py-2 hover:bg-hover">
                       <input type="checkbox" checked={selected.includes(user.id)} className="size-5 shrink-0 accent-emerald-400"
                         onChange={event => {
                           const checked = event.target.checked;
@@ -88,8 +88,8 @@ export function ClientShareDialog({ client, onClose, onSave }: {
               </ul>
             )}
         </fieldset>
-        <footer className="grid shrink-0 gap-2 border-t border-white/10 p-3">
-          {saveError && <p role="alert" className="break-words text-sm text-red-300">{saveError}</p>}
+        <footer className="grid shrink-0 gap-2 border-t border-line p-3">
+          {saveError && <p role="alert" className="break-words text-sm text-danger">{saveError}</p>}
           <div className="grid grid-cols-2 gap-2">
             <Button type="button" variant="secondary" className="min-h-11" disabled={saving} onClick={onClose}>Cancelar</Button>
             <Button type="submit" className="min-h-11 disabled:opacity-60" disabled={saving || !options}>

@@ -3,6 +3,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import db_session, get_current_user, require_admin
+from app.services.permissions import can_edit_proposal, forbidden
 from app.models.crm import Proposal
 from app.models.user import User
 from app.schemas.crm import ProposalCreate, ProposalListResponse, ProposalRead, ProposalStatus, ProposalUpdate
@@ -47,7 +48,7 @@ def list_proposals(
         query.order_by(Proposal.created_at.desc(), Proposal.id.desc()).offset((page - 1) * page_size).limit(page_size)
     ).unique()
     return ProposalListResponse(
-        items=[proposal_read(item, storage) for item in items], total=total, page=page, page_size=page_size
+        items=[proposal_read(item, storage, current_user) for item in items], total=total, page=page, page_size=page_size
     )
 
 
@@ -76,7 +77,7 @@ def create_proposal(
     )
     db.commit()
     db.refresh(proposal)
-    return proposal_read(proposal, storage)
+    return proposal_read(proposal, storage, current_user)
 
 
 @router.patch("/{proposal_id}", response_model=ProposalRead)
@@ -91,6 +92,8 @@ def update_proposal(
     if proposal is None:
         raise not_found("Propuesta no encontrada")
     check_visible(proposal.client, current_user, "Propuesta no encontrada")
+    if not can_edit_proposal(proposal, current_user):
+        raise forbidden("Solo quien cargó la propuesta, el dueño del cliente o un administrador pueden modificarla")
 
     updates = {
         field: value
@@ -124,7 +127,7 @@ def update_proposal(
         )
     db.commit()
     db.refresh(proposal)
-    return proposal_read(proposal, storage)
+    return proposal_read(proposal, storage, current_user)
 
 
 @router.delete("/{proposal_id}", status_code=status.HTTP_204_NO_CONTENT)

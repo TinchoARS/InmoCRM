@@ -84,14 +84,14 @@ export function PropertyFormDialog({ property, onClose, onSaved }: {
 
   return (
     <PropertyDialog titleId="property-form-title" onClose={() => { if (!saving) onClose(); }}
-      className="h-dvh max-h-dvh w-full max-w-none sm:h-auto sm:max-h-[90dvh] sm:max-w-2xl sm:rounded-3xl sm:border sm:border-white/10">
+      className="h-dvh max-h-dvh w-full max-w-none sm:h-auto sm:max-h-[90dvh] sm:max-w-2xl sm:rounded-3xl sm:border sm:border-line">
       <form onSubmit={submit} className="flex h-full max-h-[inherit] flex-col">
-        <header className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-3">
+        <header className="flex items-center justify-between gap-3 border-b border-line px-5 py-3">
           <h2 id="property-form-title" className="text-xl font-semibold">{property ? "Editar propiedad" : "Nueva propiedad"}</h2>
           <Button type="button" variant="ghost" aria-label="Cerrar" className="size-11 p-0" disabled={saving} onClick={onClose}><X size={20} /></Button>
         </header>
         <fieldset ref={scrollArea} disabled={saving} className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-5 sm:flex-auto">
-          {message && <p role="alert" className="mb-4 rounded-xl bg-red-400/10 p-3 text-sm text-red-200">{message}</p>}
+          {message && <p role="alert" className="mb-4 rounded-xl bg-danger-soft p-3 text-sm text-danger">{message}</p>}
           <div className="grid gap-4 sm:grid-cols-2">
             {fields.map(({ name, label, options, step, wide, required }) => {
               const selectOptions = name === "status"
@@ -101,7 +101,7 @@ export function PropertyFormDialog({ property, onClose, onSaved }: {
                 id: `property-${name}`, name, value: form[name], required,
                 "aria-invalid": Boolean(errors[name]),
                 "aria-describedby": errors[name] ? `error-${name}` : undefined,
-                className: "min-w-0 text-base aria-[invalid=true]:border-red-400",
+                className: "min-w-0 text-base aria-[invalid=true]:border-danger-line",
                 onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
                   const value = event.target.value;
                   if (name === "operation_type") {
@@ -120,22 +120,22 @@ export function PropertyFormDialog({ property, onClose, onSaved }: {
               };
               return (
                 <div key={name} className={`grid min-w-0 content-start gap-1.5 ${wide ? "sm:col-span-2" : ""}`}>
-                  <label htmlFor={props.id} className="text-sm text-stone-300">{label}</label>
+                  <label htmlFor={props.id} className="text-sm text-secondary">{label}</label>
                   {selectOptions ? (
                     <Select {...props}>{selectOptions.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</Select>
                   ) : name === "description" ? (
-                    <textarea {...props} rows={3} className={`w-full rounded-2xl border border-white/10 bg-black/30 p-3 ${props.className}`} />
+                    <textarea {...props} rows={3} className={`w-full rounded-xl border border-edge bg-field p-3 focus:border-brand ${props.className}`} />
                   ) : (
                     <Input {...props} type={step ? "number" : "text"} step={step} min={step ? 0 : undefined}
                       inputMode={step ? (step === 1 ? "numeric" : "decimal") : undefined} />
                   )}
-                  {errors[name] && <p id={`error-${name}`} className="text-sm text-red-300">{errors[name]}</p>}
+                  {errors[name] && <p id={`error-${name}`} className="text-sm text-danger">{errors[name]}</p>}
                 </div>
               );
             })}
           </div>
         </fieldset>
-        <footer className="flex shrink-0 justify-end gap-2 border-t border-white/10 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <footer className="flex shrink-0 justify-end gap-2 border-t border-line p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <Button type="button" variant="secondary" disabled={saving} onClick={onClose}>Cancelar</Button>
           <Button type="submit" className="flex-1 sm:flex-none" disabled={saving}>{saving ? "Guardando…" : property ? "Guardar cambios" : "Crear propiedad"}</Button>
         </footer>

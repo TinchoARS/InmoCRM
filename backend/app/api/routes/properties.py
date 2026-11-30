@@ -27,7 +27,8 @@ from app.schemas.property import (
     status_error,
 )
 from app.services.client_access import can_see
-from app.services.crm import client_name
+from app.services.permissions import can_edit_property, forbidden
+from app.services.crm import client_name, log_activity, money_text
 from app.services.images import ImageProcessingError, process_image
 from app.models.crm import Visit
 from app.services.google_calendar import GoogleApi, get_google_api, remove_events_where
@@ -78,6 +79,7 @@ def _property_read(item: Property, storage: Storage, viewer: User) -> PropertyRe
     owner = item.owner_client
     return PropertyRead(
         **_summary_fields(item, storage),
+        can_edit=can_edit_property(item, viewer),
         images=[_image_read(image, storage) for image in item.images],
         owner_client=(
             PropertyOwnerClient(id=owner.id, name=client_name(owner), phone=owner.phone)
@@ -87,10 +89,36 @@ def _property_read(item: Property, storage: Storage, viewer: User) -> PropertyRe
     )
 
 
+def _editable_property_or_404(db: Session, property_id: int, user: User, *, lock: bool = False) -> Property:
+    item = _get_property_or_404(db, property_id, lock=lock)
+    if not can_edit_property(item, user):
+        raise forbidden("Solo quien cargó la propiedad o un administrador puede modificarla")
+    return item
+
+
+def _price_text(price: float | None, currency: str) -> str:
+    return money_text(price, currency) if price else "sin precio"
+
+
+def _property_changes(item: Property, changes: dict) -> list[str]:
+    """Cambios que quedan en el historial (los que importan para el negocio)."""
+    out: list[str] = []
+    for field, label in (("address", "dirección"), ("operation_type", "operación"), ("status", "estado")):
+        if field in changes and changes[field] != getattr(item, field):
+            out.append(f"{label} {getattr(item, field)} → {changes[field]}".replace("_", " "))
+    new_price = changes.get("price", item.price)
+    new_currency = changes.get("currency", item.currency)
+    if (new_price, new_currency) != (item.price, item.currency):
+        out.append(f"precio {_price_text(item.price, item.currency)} → {_price_text(new_price, new_currency)}")
+    return out
+
+
 def _get_property_or_404(db: Session, property_id: int, *, lock: bool = False) -> Property:
     """Con `lock=True` bloquea la fila (Postgres) hasta el commit: serializa los cambios de la
     galería de una misma propiedad (límite de fotos, posiciones y portada)."""
-    item = db.get(Property, property_id, with_for_update=lock)
+    # Solo la fila de la propiedad: Postgres no permite bloquear el lado opcional de los JOIN
+    # con que se cargan quien la cargó y el propietario.
+    item = db.get(Property, property_id, with_for_update={"of": Property} if lock else None)
     if item is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Propiedad no encontrada")
     return item
@@ -125,6 +153,7 @@ def list_properties(
     created_by: int | None = Query(default=None, description="Id del usuario que la cargó"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
+    current_user: User = Depends(get_current_user),
 ) -> PropertyListResponse:
     query = select(Property)
     if q and q.strip():
@@ -158,7 +187,10 @@ def list_properties(
     ).all()
 
     return PropertyListResponse(
-        items=[PropertySummary(**_summary_fields(item, storage)) for item in items],
+        items=[
+            PropertySummary(**_summary_fields(item, storage), can_edit=can_edit_property(item, current_user))
+            for item in items
+        ],
         total=total,
         page=page,
         page_size=page_size,
@@ -174,6 +206,14 @@ def create_property(
 ) -> PropertyRead:
     item = Property(**payload.model_dump(), created_by_id=current_user.id)
     db.add(item)
+    db.flush()
+    log_activity(
+        db,
+        kind="propiedad_creada",
+        description=f"Se cargó la propiedad {item.address} ({item.city}), en {item.operation_type}.",
+        user=current_user,
+        property=item,
+    )
     db.commit()
     db.refresh(item)
     return _property_read(item, storage, current_user)
@@ -197,7 +237,7 @@ def update_property(
     storage: Storage = Depends(get_storage),
     current_user: User = Depends(get_current_user),
 ) -> PropertyRead:
-    item = _get_property_or_404(db, property_id)
+    item = _editable_property_or_404(db, property_id, current_user)
     changes = payload.model_dump(exclude_unset=True)
 
     null_required = sorted(field for field in REQUIRED_PROPERTY_FIELDS if field in changes and changes[field] is None)
@@ -218,23 +258,39 @@ def update_property(
             detail=[{"loc": ["body", "status"], "msg": message, "type": "value_error"}],
         )
 
+    summary = _property_changes(item, changes)
     for field, value in changes.items():
         setattr(item, field, value)
+    if summary:
+        log_activity(
+            db,
+            kind="propiedad_actualizada",
+            description=f"Propiedad {item.address}: {'; '.join(summary)}.",
+            user=current_user,
+            property=item,
+        )
     db.commit()
     db.refresh(item)
     return _property_read(item, storage, current_user)
 
 
-@router.delete("/{property_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(require_admin)])
+@router.delete("/{property_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_property(
     property_id: int,
     db: Session = Depends(db_session),
     storage: Storage = Depends(get_storage),
     google: GoogleApi = Depends(get_google_api),
+    admin: User = Depends(require_admin),
 ) -> None:
     item = _get_property_or_404(db, property_id)
     keys = [key for image in item.images for key in image.storage_keys()]
     remove_events_where(db, google, Visit.property_id == item.id)
+    log_activity(
+        db,
+        kind="propiedad_eliminada",
+        description=f"Se eliminó la propiedad {item.address} ({item.city}).",
+        user=admin,
+    )
     db.delete(item)
     db.commit()
     _delete_files(storage, keys)
@@ -264,8 +320,9 @@ def upload_images(
     files: list[UploadFile] = File(..., description="Una o más fotos (JPG, PNG, WEBP o HEIC)"),
     db: Session = Depends(db_session),
     storage: Storage = Depends(get_storage),
+    current_user: User = Depends(get_current_user),
 ) -> list[PropertyImageRead]:
-    item = _get_property_or_404(db, property_id, lock=True)
+    item = _editable_property_or_404(db, property_id, current_user, lock=True)
 
     if len(files) > settings.max_images_per_upload:
         raise HTTPException(
@@ -332,9 +389,10 @@ def reorder_images(
     payload: ImageOrderRequest,
     db: Session = Depends(db_session),
     storage: Storage = Depends(get_storage),
+    current_user: User = Depends(get_current_user),
 ) -> list[PropertyImageRead]:
     """Recibe todos los ids de la galería en el orden deseado. El primero queda como portada."""
-    item = _get_property_or_404(db, property_id, lock=True)
+    item = _editable_property_or_404(db, property_id, current_user, lock=True)
     by_id = {image.id: image for image in item.images}
     if sorted(payload.image_ids) != sorted(by_id):
         raise HTTPException(
@@ -355,8 +413,9 @@ def set_cover_image(
     image_id: int,
     db: Session = Depends(db_session),
     storage: Storage = Depends(get_storage),
+    current_user: User = Depends(get_current_user),
 ) -> list[PropertyImageRead]:
-    item = _get_property_or_404(db, property_id, lock=True)
+    item = _editable_property_or_404(db, property_id, current_user, lock=True)
     if image_id not in {image.id for image in item.images}:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Foto no encontrada")
 
@@ -374,8 +433,9 @@ def delete_image(
     image_id: int,
     db: Session = Depends(db_session),
     storage: Storage = Depends(get_storage),
+    current_user: User = Depends(get_current_user),
 ) -> None:
-    item = _get_property_or_404(db, property_id, lock=True)
+    item = _editable_property_or_404(db, property_id, current_user, lock=True)
     image = next((image for image in item.images if image.id == image_id), None)
     if image is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Foto no encontrada")

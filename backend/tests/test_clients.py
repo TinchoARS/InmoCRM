@@ -118,14 +118,16 @@ def test_owner_shares_client_with_coworker(client, employee_client, admin_user, 
     assert employee_client.delete(f"/api/clients/{shared['id']}").status_code == 403
 
     history = client.get("/api/activities", params={"client_id": shared["id"]}).json()["items"]
-    assert history[0]["kind"] == "cliente_compartido"
+    # La edición del empleado también queda en el historial (sin el contenido de las notas).
+    assert history[0]["kind"] == "cliente_actualizado" and history[0]["description"].endswith("cambió notas.")
+    history = [item for item in history if item["kind"] == "cliente_compartido"]
     assert f"compartido con {employee_user.name}" in history[0]["description"]
 
     # Dejar de compartir: vuelve a ser solo del dueño.
     response = client.put(f"/api/clients/{shared['id']}/shares", json={"user_ids": []})
     assert response.json()["shared_with"] == []
     assert employee_client.get(f"/api/clients/{shared['id']}").status_code == 404
-    history = client.get("/api/activities", params={"client_id": shared["id"]}).json()["items"]
+    history = client.get("/api/activities", params={"client_id": shared["id"], "kind": "cliente_compartido"}).json()["items"]
     assert f"ya no se comparte con {employee_user.name}" in history[0]["description"]
 
 

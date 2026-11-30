@@ -26,7 +26,8 @@ Contexto para agentes y convenciones: [`AGENTS.md`](AGENTS.md). Orquestación y 
 | 3 | Propiedades con galería de fotos, storage intercambiable, usuarios y roles, tests | Hecha |
 | 4 | Relación cliente-propiedad, dueño de clientes y propietarios | Hecha |
 | 5 | Agenda personal con Google Calendar | Hecha (falta probar con una cuenta real de Google) |
-| 6 | Pulido mobile y UX, permisos finos, tests de punta a punta | Pendiente |
+| 6 | Pulido mobile y UX, permisos finos, tests de punta a punta | Hecha |
+| 7 | Asistente de AI dentro del CRM: consulta libre y cambios con confirmación | En curso |
 
 ## Levantar en local (Windows, sin Docker)
 
@@ -77,19 +78,19 @@ Documentación completa en `http://localhost:8000/docs`.
 | `GET /api/auth/me` | todos | |
 | `GET /api/dashboard` | todos | Resumen y agenda personal del usuario (la agenda se llena en la semana 5) |
 | `GET/POST /api/users`, `PATCH /api/users/{id}` | admin | El admin no puede desactivarse ni quitarse el rol. Cambiar la contraseña cierra las sesiones abiertas de ese usuario. Se puede cambiar el email (409 si ya existe) |
-| `GET/POST /api/clients`, `GET/PATCH /api/clients/{id}` | todos | Filtros `q`, `status`, `client_type`, `source`, `page`. Listado acepta `scope=mine|all` (all solo admin) |
+| `GET/POST /api/clients`, `GET/PATCH /api/clients/{id}` | todos | Filtros `q`, `status`, `client_type`, `source`, `page`. Listado acepta `scope=mine|all` (all solo admin). PATCH acepta `owner_id` (solo admin) para reasignar el dueño; el nuevo dueño sale de los compartidos |
 | `PUT /api/clients/{id}/shares` | dueño o admin | Comparte el cliente con compañeros (lista completa de `user_ids`) |
 | `DELETE /api/clients/{id}` | dueño o admin | Borra también sus intereses, visitas y propuestas (el historial queda) |
-| `GET/POST /api/properties`, `GET/PATCH /api/properties/{id}` | todos | JSON. Filtros `q`, `operation_type`, `status`, `property_type`, `bedrooms_min`, `bathrooms_min`, `area_min`, `area_max`, `created_by`, `page`. El estado tiene que corresponder a la operación. Cada propiedad informa quién la cargó (`created_by`) |
+| `GET/POST /api/properties`, `GET/PATCH /api/properties/{id}` | todos | JSON. Filtros `q`, `operation_type`, `status`, `property_type`, `bedrooms_min`, `bathrooms_min`, `area_min`, `area_max`, `created_by`, `page`. El estado tiene que corresponder a la operación. Cada propiedad informa quién la cargó (`created_by`). Solo quien la cargó o un admin la edita (`can_edit` en cada propiedad; 403 si no) |
 | `DELETE /api/properties/{id}` | admin | Borra también sus fotos |
-| `POST /api/properties/{id}/images` | todos | Multipart, campo `files` (hasta 20 por vez, 25 MB c/u, 60 por propiedad). Máximo 95 MB por envío; el frontend arma tandas de hasta 90 MB |
-| `PUT /api/properties/{id}/images/order` | todos | `{ "image_ids": [...] }` con todos los ids; el primero es la portada |
-| `POST /api/properties/{id}/images/{image_id}/cover` | todos | |
-| `DELETE /api/properties/{id}/images/{image_id}` | todos | |
-| `GET/POST /api/interests` (filtros `client_id`, `property_id`) | todos | PATCH/DELETE `/api/interests/{id}`. Un interés por cliente y propiedad (409 si se repite) |
-| `GET/POST /api/visits` (filtros `client_id`, `property_id`, `assigned_to`, `status`, `date_from`, `date_to`, `order`) | todos | GET/PATCH `/api/visits/{id}`. DELETE solo admin |
-| `GET/POST /api/proposals` (filtros `client_id`, `property_id`, `status`) | todos | PATCH `/api/proposals/{id}`. DELETE solo admin |
-| `GET/POST /api/activities` (filtros `client_id`, `property_id`, `user_id`, `kind`) | todos | DELETE `/api/activities/{id}` (solo manuales, autor o admin) |
+| `POST /api/properties/{id}/images` | quien la cargó o admin | Multipart, campo `files` (hasta 20 por vez, 25 MB c/u, 60 por propiedad). Máximo 95 MB por envío; el frontend arma tandas de hasta 90 MB |
+| `PUT /api/properties/{id}/images/order` | quien la cargó o admin | `{ "image_ids": [...] }` con todos los ids; el primero es la portada |
+| `POST /api/properties/{id}/images/{image_id}/cover` | quien la cargó o admin | |
+| `DELETE /api/properties/{id}/images/{image_id}` | quien la cargó o admin | |
+| `GET/POST /api/interests` (filtros `client_id`, `property_id`) | todos | PATCH/DELETE `/api/interests/{id}`. Un interés por cliente y propiedad (409 si se repite). Editar: cualquiera que vea el cliente. Borrar: quien lo cargó, el dueño del cliente o un admin (`can_delete`) |
+| `GET/POST /api/visits` (filtros `client_id`, `property_id`, `assigned_to`, `status`, `date_from`, `date_to`, `order`) | todos | GET/PATCH `/api/visits/{id}`. DELETE solo admin. PATCH: responsable, quien la cargó, dueño del cliente o admin (`can_edit`) |
+| `GET/POST /api/proposals` (filtros `client_id`, `property_id`, `status`) | todos | PATCH `/api/proposals/{id}`. DELETE solo admin. PATCH: quien la cargó, dueño del cliente o admin (`can_edit`) |
+| `GET/POST /api/activities` (filtros `client_id`, `property_id`, `user_id`, `kind`, `date_from`, `date_to`) | todos | DELETE `/api/activities/{id}` (solo manuales, autor o admin). Registra automáticamente altas, cambios y bajas de clientes y propiedades. El historial de un cliente borrado solo lo ve un admin |
 | `GET /api/users/options` | todos | Usuarios activos (id y nombre) para elegir responsable |
 | `GET /api/dashboard` | todos | Trae las próximas 5 visitas del usuario y `pending_proposals` |
 
@@ -140,6 +141,14 @@ Cada usuario puede conectar su propio Google Calendar desde la Agenda: sus visit
 | `POST` | `/api/google-calendar/sync` | Reintenta copiar las próximas visitas |
 | `DELETE` | `/api/google-calendar` | Desconecta: borra eventos futuros y revoca el permiso |
 
+### Permisos
+
+- Roles: admin y empleado.
+- Propiedades y su galería las edita quien las cargó o un admin.
+- Visitas, propuestas e intereses: quién puede editarlos o borrarlos está en la tabla de la API (`can_edit` / `can_delete`).
+- Borrar propiedades, visitas y propuestas es solo admin.
+- El admin ve la pantalla Actividad (`/dashboard/actividad`) con filtros por usuario, tipo y fechas, y puede cambiar el dueño de un cliente.
+
 ### Sesiones
 
 El frontend vuelve a leer el usuario del backend cada 60 segundos, así un cambio de rol, una desactivación o un cambio de contraseña se aplican en menos de un minuto; el backend además verifica el usuario en cada request.
@@ -155,6 +164,12 @@ calidad) y se generan dos variantes WebP sin metadatos: `large` (1600 px, para e
 ```bash
 cd backend && .venv/Scripts/python -m pytest -q
 cd frontend && npx tsc --noEmit && npm run build
+```
+
+Tests de punta a punta con Playwright (usa el Chrome instalado; no descarga navegadores). Levantan solos un backend en el puerto 8001 con una base aparte, `crm_e2e`, que se borra y se crea en cada corrida (necesita el Postgres local encendido; nunca toca la base de desarrollo), y un frontend en el 3001. Corren en escritorio (1280 px) y en celular (375 px, sin scroll horizontal) y guardan capturas en `frontend/e2e/screenshots/`.
+
+```bash
+cd frontend && npm run test:e2e
 ```
 
 ## Despliegue

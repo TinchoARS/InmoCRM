@@ -1,7 +1,7 @@
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.api.deps import db_session, get_current_user
@@ -18,7 +18,7 @@ from app.schemas.client import (
     ClientType,
     ClientUpdate,
 )
-from app.models.crm import Visit
+from app.models.crm import Activity, Visit
 from app.services.google_calendar import GoogleApi, get_google_api, remove_events_where
 from app.services.client_access import (
     can_manage,
@@ -164,6 +164,13 @@ def create_client(
     db.add(client)
     db.flush()
     _set_owned_properties(db, client, payload.property_ids or None, current_user)
+    log_activity(
+        db,
+        kind="cliente_creado",
+        description=f"Se cargó el cliente {client_name(client)} ({client.client_type}).",
+        user=current_user,
+        client=client,
+    )
     db.commit()
     db.refresh(client)
     return ClientRead.model_validate(client)
@@ -174,6 +181,19 @@ def get_client(
     client_id: int, db: Session = Depends(db_session), current_user: User = Depends(get_current_user)
 ) -> ClientRead:
     return ClientRead.model_validate(get_visible_client_or_404(db, client_id, current_user))
+
+
+# Campos que quedan nombrados en el historial cuando cambian (sin los valores: pueden ser datos personales).
+_CLIENT_FIELD_LABELS = {
+    "first_name": "nombre",
+    "last_name": "apellido",
+    "email": "email",
+    "phone": "teléfono",
+    "client_type": "tipo",
+    "status": "estado",
+    "source": "origen",
+    "notes": "notas",
+}
 
 
 @router.patch("/{client_id}", response_model=ClientRead)
@@ -187,16 +207,50 @@ def update_client(
 
     updates = payload.model_dump(exclude_unset=True)
     property_ids = updates.pop("property_ids", None)
+    new_owner_id = updates.pop("owner_id", None)
+    if new_owner_id is not None and new_owner_id != client.owner_id:
+        _reassign_owner(db, client, new_owner_id, current_user)
+    changed: list[str] = []
     for field, value in updates.items():
         # Los obligatorios no se vacían: un null explícito se ignora.
         if value is None and field not in ("email", "notes"):
             continue
+        if getattr(client, field) != value:
+            changed.append(_CLIENT_FIELD_LABELS.get(field, field))
         setattr(client, field, value)
     _set_owned_properties(db, client, property_ids, current_user)
+    if changed:
+        log_activity(
+            db,
+            kind="cliente_actualizado",
+            description=f"{client_name(client)}: cambió {', '.join(changed)}.",
+            user=current_user,
+            client=client,
+        )
 
     db.commit()
     db.refresh(client)
     return ClientRead.model_validate(client)
+
+
+def _reassign_owner(db: Session, client: Client, new_owner_id: int, current_user: User) -> None:
+    """Pasa el cliente a otro usuario (p. ej. de alguien que se fue). Solo admin."""
+    if not is_admin(current_user):
+        raise _forbidden("Solo un administrador puede cambiar el dueño de un cliente")
+    new_owner = db.get(User, new_owner_id)
+    if new_owner is None or not new_owner.is_active:
+        raise field_error("owner_id", "El usuario no existe o está desactivado")
+    previous = client.owner.name if client.owner else "sin dueño"
+    client.owner = new_owner
+    # Ya es el dueño: no hace falta que siga en la lista de compartidos.
+    client.shared_with = [user for user in client.shared_with if user.id != new_owner.id]
+    log_activity(
+        db,
+        kind="cliente_reasignado",
+        description=f"{client_name(client)}: pasó de {previous} a {new_owner.name}.",
+        user=current_user,
+        client=client,
+    )
 
 
 @router.put("/{client_id}/shares", response_model=ClientRead)
@@ -253,5 +307,14 @@ def delete_client(
         raise _forbidden("Solo quien cargó el cliente o un administrador puede eliminarlo")
 
     remove_events_where(db, google, Visit.client_id == client.id)
+    # Su historial queda, pero solo para los admin (sin el cliente ya no se sabe de quién era).
+    db.execute(update(Activity).where(Activity.client_id == client.id).values(admin_only=True))
+    log_activity(
+        db,
+        kind="cliente_eliminado",
+        description=f"Se eliminó el cliente {client_name(client)} ({client.phone}).",
+        user=current_user,
+        admin_only=True,
+    )
     db.delete(client)
     db.commit()

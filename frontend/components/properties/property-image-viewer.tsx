@@ -24,7 +24,7 @@ export function PropertyImageViewer({ images, initialIndex, address, onClose }: 
 
   return (
     <PropertyDialog titleId="viewer-title" onClose={onClose} className="h-dvh max-h-dvh w-full max-w-none">
-      <div className="flex h-full flex-col bg-black" onKeyDown={event => {
+      <div className="flex h-full flex-col bg-black text-white" onKeyDown={event => {
         if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
           event.preventDefault();
           move(event.key === "ArrowLeft" ? -1 : 1);
@@ -32,7 +32,7 @@ export function PropertyImageViewer({ images, initialIndex, address, onClose }: 
       }}>
         <header className="flex items-center justify-between gap-2 p-3">
           <h2 id="viewer-title" className="min-w-0 truncate font-medium">{address}</h2>
-          <Button variant="ghost" aria-label="Cerrar visor" className="size-11 shrink-0 p-0" onClick={onClose}><X /></Button>
+          <Button variant="ghost" aria-label="Cerrar visor" className="size-11 shrink-0 p-0 text-white enabled:hover:bg-white/15 focus-visible:outline-white" onClick={onClose}><X /></Button>
         </header>
         <div className="relative grid min-h-0 flex-1 touch-pan-y place-items-center" onTouchStart={event => {
           const first = event.touches[0];
@@ -45,7 +45,7 @@ export function PropertyImageViewer({ images, initialIndex, address, onClose }: 
           const dx = end.clientX - start.x;
           if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(end.clientY - start.y)) move(dx < 0 ? 1 : -1);
         }}>
-          {failed !== image.id && loaded !== image.id && <span role="status" className="absolute text-sm text-stone-400">Cargando foto…</span>}
+          {failed !== image.id && loaded !== image.id && <span role="status" className="absolute text-sm text-white/80">Cargando foto…</span>}
           {failed === image.id && <span role="alert" className="p-4 text-center text-sm text-red-200">No se pudo cargar esta foto. Podés abrir el original.</span>}
           <img key={image.id} src={image.urls.large} loading="lazy" alt={`${address}, foto ${index + 1}`}
             className={`absolute size-full object-contain ${failed === image.id ? "invisible" : ""}`}
@@ -57,7 +57,7 @@ export function PropertyImageViewer({ images, initialIndex, address, onClose }: 
             <span aria-live="polite" className="text-sm">{index + 1} de {images.length}</span>
             <Button variant="secondary" className="size-11 p-0 disabled:opacity-35" disabled={index === images.length - 1} aria-label="Foto siguiente" onClick={() => move(1)}><ChevronRight /></Button>
           </div>
-          <a href={image.urls.original} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 rounded-xl px-2 text-sm underline">
+          <a href={image.urls.original} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 rounded-xl px-2 text-sm underline focus-visible:outline-white">
             Ver original <ExternalLink size={16} />
           </a>
         </footer>

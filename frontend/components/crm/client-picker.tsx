@@ -21,6 +21,6 @@ export function ClientPicker({ value, onChange, error }: {
     onChange={onChange} search={searchClients} error={error}
     render={client => <span className="min-w-0 [overflow-wrap:anywhere]">
       <span className="block">{client.name}</span>
-      {client.phone && <span className="block text-sm text-stone-400">{client.phone}</span>}
+      {client.phone && <span className="block text-sm text-subtle">{client.phone}</span>}
     </span>} />;
 }

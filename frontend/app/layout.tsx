@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Zorba CRM",
-  description: "CRM inmobiliario para Zorba Bienes Raices"
+  description: "CRM inmobiliario para Zorba Bienes Raíces"
 };
 
 export default function RootLayout({

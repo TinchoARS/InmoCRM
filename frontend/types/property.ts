@@ -46,6 +46,8 @@ export type PropertyImage = {
 export type PropertySummary = Property & {
   cover: PropertyImage | null;
   image_count: number;
+  /** Si el usuario de la sesión la puede editar (datos y galería): quien la cargó o un admin. Si no, la API responde 403. */
+  can_edit: boolean;
 };
 
 /** GET, POST y PATCH /api/properties/{id}: trae la galería completa ordenada. */

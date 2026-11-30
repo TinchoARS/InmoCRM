@@ -50,7 +50,7 @@ export function UsersPanel() {
   return (
     <section aria-labelledby="users-title" className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h1 id="users-title" className="text-2xl font-semibold">Usuarios</h1>
+        <h1 id="users-title" className="page-title">Usuarios</h1>
         <Button
           type="button"
           className="min-h-11 gap-2 disabled:opacity-60"
@@ -65,11 +65,11 @@ export function UsersPanel() {
         </Button>
       </div>
 
-      <div role="status" className={notice ? "text-sm text-emerald-200" : "sr-only"}>{notice}</div>
+      <div role="status" className={notice ? "text-sm text-success" : "sr-only"}>{notice}</div>
 
       {loadError ? (
         <Card className="space-y-3 p-4">
-          <p role="alert" className="break-words text-sm text-red-300">{loadError}</p>
+          <p role="alert" className="break-words text-sm text-danger">{loadError}</p>
           <Button type="button" variant="secondary" className="min-h-11" onClick={() => {
             setLoadError("");
             setLoadAttempt((attempt) => attempt + 1);
@@ -78,9 +78,9 @@ export function UsersPanel() {
           </Button>
         </Card>
       ) : !users ? (
-        <p role="status" className="text-sm text-stone-300">Cargando usuarios…</p>
+        <p role="status" className="text-sm text-secondary">Cargando usuarios…</p>
       ) : users.length === 0 ? (
-        <p className="text-sm text-stone-300">Todavía no hay usuarios.</p>
+        <p className="text-sm text-secondary">Todavía no hay usuarios.</p>
       ) : (
         <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {users.map((user) => (
@@ -88,13 +88,13 @@ export function UsersPanel() {
               <Card className="flex h-full flex-col gap-3 p-4">
                 <div>
                   <h2 className="break-words font-medium">
-                    {user.name} {isCurrentUser(user) && <span className="text-sm font-normal text-stone-400">(vos)</span>}
+                    {user.name} {isCurrentUser(user) && <span className="text-sm font-normal text-subtle">(vos)</span>}
                   </h2>
-                  <p className="mt-1 break-words text-sm text-stone-300">{user.email}</p>
+                  <p className="mt-1 break-words text-sm text-secondary">{user.email}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <Badge>{userRoleLabels[user.role]}</Badge>
-                  <Badge className={user.is_active ? "border-emerald-300/25 bg-emerald-300/10 text-emerald-200" : ""}>
+                  <Badge className={user.is_active ? "border-success-line bg-success-soft text-success" : ""}>
                     {user.is_active ? "Activo" : "Inactivo"}
                   </Badge>
                 </div>

@@ -13,7 +13,7 @@ export type FixedPair = {
   propertyAddress?: string;
 };
 
-export const textareaClass = "min-h-24 w-full min-w-0 rounded-2xl border border-white/10 bg-black/30 p-3 text-base text-white outline-none focus:border-white/25 aria-[invalid=true]:border-red-400";
+export const textareaClass = "min-h-24 w-full min-w-0 rounded-xl border border-edge bg-field p-3 text-base text-ink focus:border-brand aria-[invalid=true]:border-danger-line";
 
 export function Field({ label, error, children }: {
   label: string;
@@ -22,14 +22,14 @@ export function Field({ label, error, children }: {
 }) {
   const id = useId();
   return <div className="grid min-w-0 content-start gap-1.5">
-    <label htmlFor={id} className="text-sm text-stone-300">{label}</label>
+    <label htmlFor={id} className="text-sm text-secondary">{label}</label>
     {cloneElement(children, { id, "aria-invalid": Boolean(error), "aria-describedby": error ? `${id}-error` : undefined })}
     {error && <FieldError id={`${id}-error`} error={error} />}
   </div>;
 }
 
 export function FieldError({ id, error }: { id?: string; error?: string }) {
-  return error ? <p id={id} className="break-words text-sm text-red-300">{error}</p> : null;
+  return error ? <p id={id} className="break-words text-sm text-danger">{error}</p> : null;
 }
 
 export function Segments<T extends string>({ label, options, value, onChange, error }: {
@@ -41,9 +41,9 @@ export function Segments<T extends string>({ label, options, value, onChange, er
 }) {
   const id = useId();
   return <div className="grid min-w-0 gap-1.5">
-    <p id={id} className="text-sm text-stone-300">{label}</p>
+    <p id={id} className="text-sm text-secondary">{label}</p>
     <div role="group" aria-labelledby={id} aria-describedby={error ? `${id}-error` : undefined}
-      className="flex flex-wrap gap-1 rounded-2xl border border-white/10 bg-black/30 p-1">
+      className="flex flex-wrap gap-1 rounded-2xl border border-line bg-muted p-1">
       {(Object.keys(options) as T[]).map(option => (
         <Button type="button" key={option} variant={value === option ? "default" : "ghost"}
           aria-pressed={value === option} className="min-h-11 flex-1 rounded-xl px-2 py-2"
@@ -71,8 +71,8 @@ export function PairFields({ clientId, propertyId, clientName, propertyAddress, 
 
 function FixedField({ label, value, error }: { label: string; value: string; error?: string }) {
   return <div className="grid min-w-0 gap-1">
-    <p className="text-sm text-stone-300">{label}</p>
-    <p className="rounded-2xl border border-white/10 px-4 py-2 [overflow-wrap:anywhere]">{value}</p>
+    <p className="text-sm text-secondary">{label}</p>
+    <p className="rounded-2xl border border-line px-4 py-2 [overflow-wrap:anywhere]">{value}</p>
     <FieldError error={error} />
   </div>;
 }

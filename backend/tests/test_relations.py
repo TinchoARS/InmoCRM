@@ -68,7 +68,7 @@ def test_interest_crud_and_history(client, pair, admin_user):
     assert client.delete(f"/api/interests/{body['id']}").status_code == 204
 
     kinds = [item["kind"] for item in _history(client, client_id=person["id"])]
-    assert kinds == ["interes_eliminado", "interes_actualizado", "interes_agregado"]
+    assert kinds == ["interes_eliminado", "interes_actualizado", "interes_agregado", "cliente_creado"]
     assert "alto → bajo" in _history(client, kind="interes_actualizado")[0]["description"]
 
 
@@ -99,7 +99,7 @@ def test_visit_defaults_to_me_and_creates_interest(client, pair, admin_user):
     interests = client.get("/api/interests", params={"client_id": person["id"]}).json()["items"]
     assert [item["level"] for item in interests] == ["medio"]
     kinds = {item["kind"] for item in _history(client, property_id=prop["id"])}
-    assert kinds == {"interes_agregado", "visita_programada"}
+    assert kinds == {"propiedad_creada", "interes_agregado", "visita_programada"}
 
     # Una segunda visita no duplica el interés.
     client.post(
@@ -345,7 +345,7 @@ def test_history_survives_deleting_client(client, pair):
     assert client.get("/api/proposals", params={"property_id": prop["id"]}).json()["total"] == 0
     assert client.get("/api/interests", params={"property_id": prop["id"]}).json()["total"] == 0
 
-    history = _history(client, property_id=prop["id"])
+    history = [item for item in _history(client, property_id=prop["id"]) if item["kind"] != "propiedad_creada"]
     assert len(history) == 3
     assert all(item["client"] is None for item in history)
     assert any("Ana Pérez" in item["description"] for item in history)

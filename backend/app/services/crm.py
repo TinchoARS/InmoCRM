@@ -22,6 +22,7 @@ from app.schemas.crm import (
     VisitRead,
 )
 from app.services.client_access import can_see, is_admin, owned_or_shared
+from app.services.permissions import can_delete_interest, can_edit_proposal, can_edit_visit
 from app.services.storage import Storage
 
 # Argentina no tiene horario de verano: UTC−3 fijo (evita depender de tzdata en Windows).
@@ -93,7 +94,7 @@ def user_ref(user: User | None) -> UserRef | None:
     return UserRef.model_validate(user) if user else None
 
 
-def interest_read(item: Interest, storage: Storage) -> InterestRead:
+def interest_read(item: Interest, storage: Storage, viewer: User | None = None) -> InterestRead:
     return InterestRead(
         id=item.id,
         level=item.level,
@@ -103,10 +104,11 @@ def interest_read(item: Interest, storage: Storage) -> InterestRead:
         created_by=user_ref(item.created_by),
         created_at=item.created_at,
         updated_at=item.updated_at,
+        can_delete=viewer is not None and can_delete_interest(item, viewer),
     )
 
 
-def visit_read(item: Visit, storage: Storage) -> VisitRead:
+def visit_read(item: Visit, storage: Storage, viewer: User | None = None) -> VisitRead:
     return VisitRead(
         id=item.id,
         scheduled_at=as_utc(item.scheduled_at),
@@ -122,10 +124,11 @@ def visit_read(item: Visit, storage: Storage) -> VisitRead:
         updated_at=item.updated_at,
         google_synced=bool(item.google_event_id) and item.google_event_owner_id == item.assigned_to_id,
         google_sync_error=item.google_sync_error,
+        can_edit=viewer is not None and can_edit_visit(item, viewer),
     )
 
 
-def proposal_read(item: Proposal, storage: Storage) -> ProposalRead:
+def proposal_read(item: Proposal, storage: Storage, viewer: User | None = None) -> ProposalRead:
     return ProposalRead(
         id=item.id,
         amount=item.amount,
@@ -137,6 +140,7 @@ def proposal_read(item: Proposal, storage: Storage) -> ProposalRead:
         created_by=user_ref(item.created_by),
         created_at=item.created_at,
         updated_at=item.updated_at,
+        can_edit=viewer is not None and can_edit_proposal(item, viewer),
     )
 
 
@@ -226,6 +230,7 @@ def log_activity(
     client: Client | None = None,
     property: Property | None = None,
     occurred_at: datetime | None = None,
+    admin_only: bool = False,
 ) -> Activity:
     activity = Activity(
         kind=kind,
@@ -233,6 +238,7 @@ def log_activity(
         user_id=user.id if user else None,
         client_id=client.id if client else None,
         property_id=property.id if property else None,
+        admin_only=admin_only,
     )
     if occurred_at is not None:
         activity.occurred_at = as_utc(occurred_at)

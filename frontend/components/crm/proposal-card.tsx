@@ -32,28 +32,28 @@ export function ProposalCard({ proposal, onChanged, ...visibility }: RecordVisib
     </div>
     <RecordLinks client={proposal.client} property={proposal.property} {...visibility} />
     <RecordNotes value={proposal.notes} />
-    <div className="grid gap-2 border-t border-white/10 pt-2 sm:flex sm:flex-wrap sm:items-end">
-      <Field label="Cambiar estado" error={errors.status}>
-        <Select value={status} className="min-w-0 text-base [color-scheme:dark]" disabled={saving}
-          onChange={event => {
-            const next = event.target.value as ProposalStatus;
-            void run(async () => {
-              const saved = await updateProposal(proposal.id, { status: next });
-              setUpdated({ base: proposal, status: saved.status });
-            }, onChanged);
-          }}>
-          {Object.entries(PROPOSAL_STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </Select>
-      </Field>
+    {(proposal.can_edit || isAdmin) && <div className="grid gap-2 border-t border-line pt-2 sm:flex sm:flex-wrap sm:items-end">
+      {proposal.can_edit && <Field label="Cambiar estado" error={errors.status}>
+          <Select value={status} className="min-w-0" disabled={saving}
+            onChange={event => {
+              const next = event.target.value as ProposalStatus;
+              void run(async () => {
+                const saved = await updateProposal(proposal.id, { status: next });
+                setUpdated({ base: proposal, status: saved.status });
+              }, onChanged);
+            }}>
+            {Object.entries(PROPOSAL_STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </Select>
+        </Field>}
       <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="secondary" className="min-h-11" disabled={saving}
-          onClick={() => { clearErrors(); setAction("edit"); }}>Editar</Button>
-        {isAdmin && <Button type="button" variant="ghost" className="min-h-11 text-red-300" disabled={saving}
+        {proposal.can_edit && <Button type="button" variant="secondary" className="min-h-11" disabled={saving}
+          onClick={() => { clearErrors(); setAction("edit"); }}>Editar</Button>}
+        {isAdmin && <Button type="button" variant="ghost" className="min-h-11 text-danger" disabled={saving}
           onClick={() => { clearErrors(); setAction("delete"); }}>Eliminar</Button>}
       </div>
-    </div>
-    {message && <p role="alert" className="break-words text-sm text-red-300">{message}</p>}
-    {action === "edit" && <ProposalFormDialog proposal={status === proposal.status ? proposal : { ...proposal, status }}
+    </div>}
+    {message && <p role="alert" className="break-words text-sm text-danger">{message}</p>}
+    {proposal.can_edit && action === "edit" && <ProposalFormDialog proposal={status === proposal.status ? proposal : { ...proposal, status }}
       onChanged={onChanged} onClose={() => setAction(undefined)} />}
     {action === "delete" && isAdmin && <DeleteConfirmation title="Eliminar propuesta"
       description="¿Querés eliminar esta propuesta? Esta acción no se puede deshacer." onClose={() => setAction(undefined)}

@@ -125,6 +125,8 @@ class PropertySummary(PropertyFields):
     image_count: int
     created_at: datetime
     updated_at: datetime
+    # Si el usuario de la sesión la puede editar (datos y galería): quien la cargó o un admin.
+    can_edit: bool = False
 
 
 class PropertyOwnerClient(BaseModel):

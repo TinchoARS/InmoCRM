@@ -89,7 +89,7 @@ export function RelationTabs({ refreshKey = 0, header, ...fixed }: RelationScope
     {header}
 
     <div aria-label="Acciones de relación" role="group"
-      className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 gap-1.5 border-t border-white/15 bg-[#10151b] px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:static md:order-first md:flex md:flex-wrap md:justify-end md:border-0 md:bg-transparent md:p-0">
+      className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 gap-1.5 border-t border-line bg-surface px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:static md:order-first md:flex md:flex-wrap md:justify-end md:border-0 md:bg-transparent md:p-0">
       {quickActions.map(({ action: next, label, icon: Icon }) =>
         <Button key={next} type="button" variant={next === "visit" ? "default" : "secondary"}
           className="min-h-12 min-w-0 flex-col gap-1 rounded-xl px-1 py-1.5 text-xs leading-tight md:flex-row md:gap-2 md:px-4 md:text-sm"
@@ -100,13 +100,13 @@ export function RelationTabs({ refreshKey = 0, header, ...fixed }: RelationScope
     </div>
 
     <div role="tablist" aria-label={isProperty ? "Ficha de la propiedad" : "Ficha del cliente"}
-      className="grid min-w-0 grid-cols-2 gap-1 rounded-2xl border border-white/10 bg-white/5 p-1 sm:grid-cols-4">
+      className="grid min-w-0 grid-cols-2 gap-1 rounded-2xl border border-line bg-surface p-1 sm:grid-cols-4">
       {tabs.map(({ id: key, label }, index) => <button type="button" role="tab" key={key} id={`${uid}-${key}`}
         aria-selected={tab === key} aria-controls={`${uid}-panel-${key}`} tabIndex={tab === key ? 0 : -1}
         className={`flex min-h-11 min-w-0 flex-wrap items-center justify-center gap-x-1.5 rounded-xl px-2 py-1 text-sm font-medium ${
-          tab === key ? "bg-white text-slate-950" : "text-stone-300 hover:bg-white/10"
+          tab === key ? "bg-brand text-white" : "text-secondary hover:bg-hover"
         }`} onClick={() => setTab(key)} onKeyDown={event => navigateTabs(event, index)}>
-        {isProperty && key === "interests" ? "Interesados" : label} {counts[key] !== undefined && <span className="rounded-full bg-stone-500/20 px-1.5 text-xs tabular-nums">{counts[key]}</span>}
+        {isProperty && key === "interests" ? "Interesados" : label} {counts[key] !== undefined && <span className="rounded-full bg-muted px-1.5 text-xs text-copy tabular-nums">{counts[key]}</span>}
       </button>)}
     </div>
 

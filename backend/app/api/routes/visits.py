@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import db_session, get_current_user, require_admin
+from app.services.permissions import can_edit_visit, forbidden
 from app.models.crm import Visit
 from app.models.user import User
 from app.schemas.crm import VisitConflict, VisitCreate, VisitListResponse, VisitRead, VisitStatus, VisitUpdate
@@ -77,7 +78,7 @@ def list_visits(
     ordering = Visit.scheduled_at.asc() if order == "asc" else Visit.scheduled_at.desc()
     items = db.scalars(query.order_by(ordering, Visit.id).offset((page - 1) * page_size).limit(page_size)).unique()
     return VisitListResponse(
-        items=[visit_read(item, storage) for item in items], total=total, page=page, page_size=page_size
+        items=[visit_read(item, storage, current_user) for item in items], total=total, page=page, page_size=page_size
     )
 
 
@@ -92,7 +93,7 @@ def get_visit(
     if visit is None:
         raise not_found("Visita no encontrada")
     check_visible(visit.client, current_user, "Visita no encontrada", assigned_to_id=visit.assigned_to_id)
-    return visit_read(visit, storage)
+    return visit_read(visit, storage, current_user)
 
 
 @router.post("", response_model=VisitRead, status_code=status.HTTP_201_CREATED, responses=CONFLICT_RESPONSE)
@@ -141,7 +142,7 @@ def create_visit(
     db.commit()
     db.refresh(visit)
     sync_visit(db, google, visit)
-    return visit_read(visit, storage)
+    return visit_read(visit, storage, current_user)
 
 
 @router.patch("/{visit_id}", response_model=VisitRead, responses=CONFLICT_RESPONSE)
@@ -157,6 +158,10 @@ def update_visit(
     if visit is None:
         raise not_found("Visita no encontrada")
     check_visible(visit.client, current_user, "Visita no encontrada", assigned_to_id=visit.assigned_to_id)
+    if not can_edit_visit(visit, current_user):
+        raise forbidden(
+            "Solo el responsable, quien la agendó, el dueño del cliente o un administrador pueden modificarla"
+        )
 
     updates = payload.model_dump(exclude_unset=True, exclude={"allow_overlap"})
     # Los campos obligatorios no se pueden vaciar: un null explícito se ignora.
@@ -220,7 +225,7 @@ def update_visit(
     db.commit()
     db.refresh(visit)
     sync_visit(db, google, visit)
-    return visit_read(visit, storage)
+    return visit_read(visit, storage, current_user)
 
 
 @router.delete("/{visit_id}", status_code=status.HTTP_204_NO_CONTENT)

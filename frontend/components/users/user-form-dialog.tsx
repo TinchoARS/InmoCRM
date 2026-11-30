@@ -114,7 +114,7 @@ export function UserFormDialog({ user, isCurrentUser, onDismiss, onSaved }: User
 
   function fieldError(field: string) {
     return fieldErrors[field] && (
-      <p id={`user-${field}-error`} role="alert" className="break-words text-sm text-red-300">{fieldErrors[field]}</p>
+      <p id={`user-${field}-error`} role="alert" className="break-words text-sm text-danger">{fieldErrors[field]}</p>
     );
   }
 
@@ -124,7 +124,7 @@ export function UserFormDialog({ user, isCurrentUser, onDismiss, onSaved }: User
     <dialog
       ref={dialog}
       aria-labelledby="user-dialog-title"
-      className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-3xl border border-white/10 bg-[#10151b] p-5 text-white shadow-2xl backdrop:bg-black/70 sm:p-6"
+      className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-3xl border border-line bg-surface p-5 text-ink shadow-2xl backdrop:bg-black/70 sm:p-6"
       onCancel={(event) => {
         event.preventDefault();
         dismiss();
@@ -135,8 +135,8 @@ export function UserFormDialog({ user, isCurrentUser, onDismiss, onSaved }: User
           <h2 ref={title} tabIndex={-1} id="user-dialog-title" className="text-xl font-semibold focus:outline-none">
             Confirmar cambios
           </h2>
-          <p className="break-words text-sm text-stone-300">Se aplicarán estos cambios a {user.name}:</p>
-          <ul className="list-disc space-y-1 break-words pl-5 text-sm text-stone-200">
+          <p className="break-words text-sm text-secondary">Se aplicarán estos cambios a {user.name}:</p>
+          <ul className="list-disc space-y-1 break-words pl-5 text-sm text-copy">
             {confirmation.name !== undefined && <li>Nombre nuevo: {confirmation.name}</li>}
             {confirmation.email !== undefined && <li>Email nuevo: {confirmation.email}</li>}
             {confirmation.role !== undefined && <li>Rol nuevo: {userRoleLabels[confirmation.role]}</li>}
@@ -159,7 +159,7 @@ export function UserFormDialog({ user, isCurrentUser, onDismiss, onSaved }: User
               {user ? "Editar usuario" : "Nuevo usuario"}
             </h2>
           </div>
-          {error && <p role="alert" className="break-words text-sm text-red-300">{error}</p>}
+          {error && <p role="alert" className="break-words text-sm text-danger">{error}</p>}
 
           <div className="grid gap-2 text-sm">
             <label htmlFor="user-name">Nombre</label>
@@ -215,14 +215,14 @@ export function UserFormDialog({ user, isCurrentUser, onDismiss, onSaved }: User
                 {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
               </Button>
             </div>
-            <p id="user-password-help" className="text-xs text-stone-400">
+            <p id="user-password-help" className="text-xs text-subtle">
               Mínimo 8 caracteres.{user && " Dejala en blanco para conservar la actual."}
             </p>
             {fieldError("password")}
           </div>
 
           {isCurrentUser ? (
-            <p className="text-sm text-stone-300">{userRoleLabels[role]} (vos)</p>
+            <p className="text-sm text-secondary">{userRoleLabels[role]} (vos)</p>
           ) : (
             <div className="grid gap-2 text-sm">
               <label htmlFor="user-role">Rol</label>

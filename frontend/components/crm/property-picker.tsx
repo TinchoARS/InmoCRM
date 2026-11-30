@@ -33,7 +33,7 @@ export function PropertyPicker({ value, onChange, error, label = "Propiedad", ex
       <PropertyThumb src={property.cover_thumb} />
       <span className="min-w-0 [overflow-wrap:anywhere]">
         <span className="block">{property.address}</span>
-        <span className="block text-sm text-stone-400">
+        <span className="block text-sm text-subtle">
           {property.price == null ? "Sin precio" : formatMoney(property.price, property.currency)}
         </span>
       </span>

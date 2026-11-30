@@ -36,6 +36,8 @@ export type Interest = {
   created_by: UserRef | null;
   created_at: string;
   updated_at: string;
+  /** Si el usuario de la sesión lo puede quitar (quien lo cargó, el dueño del cliente o un admin). Editar: cualquiera que vea el cliente. */
+  can_delete: boolean;
 };
 
 export type InterestPayload = { client_id: number; property_id: number; level?: InterestLevel; notes?: string | null };
@@ -74,6 +76,8 @@ export type Visit = {
   google_synced: boolean;
   /** Por qué no se pudo copiar a Google (null si está bien o no aplica). */
   google_sync_error: string | null;
+  /** Si el usuario de la sesión la puede editar: responsable, quien la agendó, dueño del cliente o admin. Si no, PATCH responde 403. */
+  can_edit: boolean;
 };
 
 export type VisitPayload = {
@@ -141,6 +145,8 @@ export type Proposal = {
   created_by: UserRef | null;
   created_at: string;
   updated_at: string;
+  /** Si el usuario de la sesión la puede editar: quien la cargó, el dueño del cliente o un admin. Si no, PATCH responde 403. */
+  can_edit: boolean;
 };
 
 export type ProposalPayload = {
@@ -175,7 +181,14 @@ export type AutoActivityKind =
   | "propuesta_eliminada"
   | "cliente_compartido"
   | "propietario_asignado"
-  | "propietario_quitado";
+  | "propietario_quitado"
+  | "cliente_creado"
+  | "cliente_reasignado"
+  | "cliente_actualizado"
+  | "cliente_eliminado"
+  | "propiedad_creada"
+  | "propiedad_actualizada"
+  | "propiedad_eliminada";
 export type ActivityKind = ManualActivityKind | AutoActivityKind;
 
 export const MANUAL_ACTIVITY_LABELS: Record<ManualActivityKind, string> = {
@@ -198,7 +211,14 @@ export const ACTIVITY_KIND_LABELS: Record<ActivityKind, string> = {
   propuesta_eliminada: "Propuesta",
   cliente_compartido: "Compartido",
   propietario_asignado: "Propietario",
-  propietario_quitado: "Propietario"
+  propietario_quitado: "Propietario",
+  cliente_creado: "Cliente",
+  cliente_reasignado: "Cliente",
+  cliente_actualizado: "Cliente",
+  cliente_eliminado: "Cliente",
+  propiedad_creada: "Propiedad",
+  propiedad_actualizada: "Propiedad",
+  propiedad_eliminada: "Propiedad"
 };
 
 export type Activity = {
@@ -229,6 +249,10 @@ export type ActivityFilters = {
   property_id?: number;
   user_id?: number;
   kind?: ActivityKind;
+  /** ISO con zona, incluido. */
+  date_from?: string;
+  /** ISO con zona, excluido. */
+  date_to?: string;
   page?: number;
   page_size?: number;
 };
