@@ -58,9 +58,34 @@ class Settings(BaseSettings):
     # Para el link "Ver en el CRM" dentro de cada evento.
     frontend_url: str = "http://localhost:3000"
 
+    # Asistente de AI. Sin proveedor configurado queda apagado y el resto del CRM funciona igual.
+    # "anthropic": API de Claude (SDK oficial). "openai": cualquier API compatible con OpenAI
+    # Chat Completions (OpenAI, Gemini, DeepSeek, Mistral, OpenRouter, Ollama) vía ASSISTANT_BASE_URL.
+    assistant_provider: Literal["", "anthropic", "openai"] = ""
+    # Vacío: claude-opus-5-5 con "anthropic". Con "openai" es obligatorio.
+    assistant_model: str | None = None
+    assistant_api_key: str | None = None
+    assistant_base_url: str | None = None
+    # Esfuerzo de razonamiento (solo Claude): low | medium | high. Vacío = el del modelo.
+    assistant_effort: str | None = "medium"
+    assistant_max_tokens: int = 16000
+    # Tope de llamadas al modelo por mensaje (consultas encadenadas) y de mensajes por usuario y día.
+    assistant_max_steps: int = 8
+    assistant_daily_limit: int = 150
+    # Cuántos mensajes anteriores de la conversación se le mandan al modelo.
+    assistant_history_messages: int = 20
+
     @property
     def google_enabled(self) -> bool:
         return bool(self.google_client_id and self.google_client_secret)
+
+    @property
+    def assistant_enabled(self) -> bool:
+        if self.assistant_provider == "anthropic":
+            return bool(self.assistant_api_key)
+        if self.assistant_provider == "openai":
+            return bool(self.assistant_base_url and self.assistant_model)
+        return False
 
     @field_validator("secret_key")
     @classmethod

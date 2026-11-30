@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Building2, CalendarDays, History, LayoutGrid, LogOut, Menu, ShieldCheck, UsersRound, X } from "lucide-react";
+import { Building2, CalendarDays, History, LayoutGrid, LogOut, Menu, ShieldCheck, Sparkles, UsersRound, X } from "lucide-react";
 import { signOut } from "next-auth/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -13,7 +13,8 @@ const NAV_ITEMS = [
   { label: "Inicio", href: "/dashboard", icon: LayoutGrid },
   { label: "Propiedades", href: "/dashboard/propiedades", icon: Building2 },
   { label: "Clientes", href: "/dashboard/clientes", icon: UsersRound },
-  { label: "Agenda", href: "/dashboard/agenda", icon: CalendarDays }
+  { label: "Agenda", href: "/dashboard/agenda", icon: CalendarDays },
+  { label: "Asistente", href: "/dashboard/asistente", icon: Sparkles }
 ] as const;
 
 export function AppSidebar() {

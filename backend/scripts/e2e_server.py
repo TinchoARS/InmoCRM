@@ -102,8 +102,41 @@ def main() -> None:
     import uvicorn
 
     from app.main import app
+    from app.services.assistant.llm import get_llm
+
+    # El asistente responde con un modelo simulado: los e2e no gastan ni dependen de un proveedor.
+    fake = _E2EAssistant()
+    app.dependency_overrides[get_llm] = lambda: fake
 
     uvicorn.run(app, host="127.0.0.1", port=PORT, log_level="warning")
+
+
+class _E2EAssistant:
+    """Modelo simulado y determinista para los e2e del chat.
+
+    - "cargá ..." propone dar de alta a un cliente (queda pendiente de confirmación).
+    - Cualquier otro mensaje consulta el resumen del día y responde con un texto fijo.
+    """
+
+    model = "e2e-fake"
+
+    def complete(self, *, system, context, tools, turns):
+        from app.services.assistant.llm import LlmReply, ToolCall
+
+        last = turns[-1]
+        if last.role == "tool":
+            asked = next(turn.text for turn in reversed(turns) if turn.role == "user").lower()
+            text = "Te dejé el alta para confirmar." if "cargá" in asked else "Revisé tu agenda: todo en orden."
+            return LlmReply(text=text, tool_calls=[], stop="end")
+        if "cargá" in last.text.lower():
+            call = ToolCall(
+                id="e2e-1",
+                name="create_client",
+                arguments={"first_name": "Asistente", "last_name": "E2E", "phone": "1155550000", "client_type": "comprador"},
+            )
+        else:
+            call = ToolCall(id="e2e-1", name="dashboard_summary", arguments={})
+        return LlmReply(text="", tool_calls=[call], stop="tool_use")
 
 
 if __name__ == "__main__":

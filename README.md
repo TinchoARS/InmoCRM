@@ -27,7 +27,7 @@ Contexto para agentes y convenciones: [`AGENTS.md`](AGENTS.md). Orquestación y 
 | 4 | Relación cliente-propiedad, dueño de clientes y propietarios | Hecha |
 | 5 | Agenda personal con Google Calendar | Hecha (falta probar con una cuenta real de Google) |
 | 6 | Pulido mobile y UX, permisos finos, tests de punta a punta | Hecha |
-| 7 | Asistente de AI dentro del CRM: consulta libre y cambios con confirmación | En curso |
+| 7 | Asistente de AI dentro del CRM: consulta libre y cambios con confirmación | Hecha |
 
 ## Levantar en local (Windows, sin Docker)
 
@@ -92,6 +92,10 @@ Documentación completa en `http://localhost:8000/docs`.
 | `GET/POST /api/proposals` (filtros `client_id`, `property_id`, `status`) | todos | PATCH `/api/proposals/{id}`. DELETE solo admin. PATCH: quien la cargó, dueño del cliente o admin (`can_edit`) |
 | `GET/POST /api/activities` (filtros `client_id`, `property_id`, `user_id`, `kind`, `date_from`, `date_to`) | todos | DELETE `/api/activities/{id}` (solo manuales, autor o admin). Registra automáticamente altas, cambios y bajas de clientes y propiedades. El historial de un cliente borrado solo lo ve un admin |
 | `GET /api/users/options` | todos | Usuarios activos (id y nombre) para elegir responsable |
+| `GET /api/assistant/status` | todos | Si el asistente está configurado, modelo y mensajes usados hoy |
+| `GET /api/assistant/conversations`, `GET/DELETE /api/assistant/conversations/{id}` | dueño de la conversación | Cada usuario ve solo las suyas |
+| `POST /api/assistant/messages` | todos | `{ content, conversation_id? }`. 503 sin configurar, 429 límite diario, 502 falla del proveedor. Los cambios vuelven como acciones `pending` |
+| `POST /api/assistant/actions/{id}/confirm`, `.../reject` | dueño de la acción | Confirmar ejecuta con los permisos del usuario (`confirmed` o `failed` con el motivo). 409 si ya se resolvió |
 | `GET /api/dashboard` | todos | Trae las próximas 5 visitas del usuario y `pending_proposals` |
 
 ### Estados según la operación
@@ -148,6 +152,10 @@ Cada usuario puede conectar su propio Google Calendar desde la Agenda: sus visit
 - Visitas, propuestas e intereses: quién puede editarlos o borrarlos está en la tabla de la API (`can_edit` / `can_delete`).
 - Borrar propiedades, visitas y propuestas es solo admin.
 - El admin ve la pantalla Actividad (`/dashboard/actividad`) con filtros por usuario, tipo y fechas, y puede cambiar el dueño de un cliente.
+
+### Asistente de AI
+
+Chat dentro del CRM (`/dashboard/asistente`): responde consultas al momento y propone los cambios para que el usuario los confirme. Se apaga si no hay proveedor configurado. Configuración, costos por proveedor y seguridad: [`docs/asistente.md`](docs/asistente.md).
 
 ### Sesiones
 

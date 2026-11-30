@@ -154,11 +154,13 @@ def test_visit_reschedule_checks_overlap(client, pair):
     assert client.patch(f"/api/visits/{later['id']}", json={"scheduled_at": _at(hour=10, minute=30)}).status_code == 409
     moved = client.patch(f"/api/visits/{later['id']}", json={"scheduled_at": _at(hour=13)})
     assert moved.status_code == 200
-    # Cambiar solo las notas no revisa el horario ni deja historial.
+    # Cambiar solo las notas no revisa el horario; queda en el historial sin su contenido.
     before = len(_history(client, client_id=person["id"]))
     assert client.patch(f"/api/visits/{later['id']}", json={"notes": "Llevar llaves"}).status_code == 200
-    assert len(_history(client, client_id=person["id"])) == before
-    assert "reprogramada para el" in _history(client, kind="visita_actualizada")[0]["description"]
+    history = _history(client, client_id=person["id"])
+    assert len(history) == before + 1
+    assert history[0]["description"].endswith("notas actualizadas.") and "Llevar llaves" not in history[0]["description"]
+    assert "reprogramada para el" in _history(client, kind="visita_actualizada")[1]["description"]
 
 
 def test_visit_close_with_feedback(client, pair):

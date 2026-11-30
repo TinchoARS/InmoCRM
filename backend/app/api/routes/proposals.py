@@ -111,6 +111,8 @@ def update_proposal(
         changes.append(
             f"monto {money_text(proposal.amount, proposal.currency)} → {money_text(new_amount, new_currency)}"
         )
+    if "notes" in updates and (updates["notes"] or None) != (proposal.notes or None):
+        changes.append("notas actualizadas")
 
     for field, value in updates.items():
         setattr(proposal, field, value)

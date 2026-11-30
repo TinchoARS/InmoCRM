@@ -68,7 +68,8 @@ Todo cambio de un agente externo lo revisa Claude Code antes de darlo por termin
 | 4 | Relación cliente-propiedad: intereses, visitas, propuestas e historial de actividades | Hecha |
 | 5 | Agenda de visitas personal de cada usuario, sincronizada con su propio Google Calendar, y recordatorios desde Google | Hecha |
 | 6 | Pulido mobile y de UX, roles y permisos finos, tests de punta a punta con Playwright | Hecha |
-| 7+ | Bot de AI con autonomía sobre el CRM | En curso |
+| 7 | Asistente de AI dentro del CRM: consultas libres y cambios con confirmación del usuario | Hecha |
+| 8+ | A definir: hosting, despliegue y lo que surja de usar el asistente | Futuro |
 
 ## Decisiones tomadas
 

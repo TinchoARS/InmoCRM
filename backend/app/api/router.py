@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends
 
 from app.api.deps import get_current_user
 from app.api.routes.activities import router as activities_router
+from app.api.routes.assistant import router as assistant_router
 from app.api.routes.auth import router as auth_router
 from app.api.routes.clients import router as clients_router
 from app.api.routes.dashboard import router as dashboard_router
@@ -31,3 +32,4 @@ api_router.include_router(dashboard_router, prefix="/dashboard", tags=["dashboar
 api_router.include_router(
     google_calendar_router, prefix="/google-calendar", tags=["google-calendar"], dependencies=protected
 )
+api_router.include_router(assistant_router, prefix="/assistant", tags=["assistant"], dependencies=protected)

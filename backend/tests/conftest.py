@@ -16,6 +16,7 @@ import app.models.client  # noqa: F401 - registra los modelos en Base.metadata
 import app.models.property  # noqa: F401
 import app.models.crm  # noqa: F401
 import app.models.google_calendar  # noqa: F401
+import app.models.assistant  # noqa: F401
 from app.api.deps import db_session
 from app.core.security import create_access_token, hash_password
 from app.db.base import Base

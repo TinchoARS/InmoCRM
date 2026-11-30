@@ -207,6 +207,10 @@ def update_visit(
     feedback = updates.get("feedback")
     if feedback and feedback != visit.feedback:
         changes.append(f"resultado: {feedback[:300]}")
+    elif "feedback" in updates and not feedback and visit.feedback:
+        changes.append("resultado borrado")
+    if "notes" in updates and (updates["notes"] or None) != (visit.notes or None):
+        changes.append("notas actualizadas")
 
     if "scheduled_at" in updates:
         updates["scheduled_at"] = new_start
