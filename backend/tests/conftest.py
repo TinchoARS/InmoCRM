@@ -42,6 +42,17 @@ ADMIN_PASSWORD = "admin-pass-123"
 EMPLOYEE_PASSWORD = "empleado-pass-123"
 
 
+@pytest.fixture(autouse=True)
+def _without_local_google(monkeypatch):
+    """Google Calendar arranca apagado aunque el .env local tenga credenciales; los tests que lo
+    necesitan lo prenden con el fixture `google`."""
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "google_client_id", None)
+    monkeypatch.setattr(settings, "google_client_secret", None)
+    monkeypatch.setattr(settings, "google_token_key", None)
+
+
 @pytest.fixture()
 def db():
     Base.metadata.create_all(bind=engine)

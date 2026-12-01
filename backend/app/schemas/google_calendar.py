@@ -48,3 +48,9 @@ class GoogleSettingsUpdate(BaseModel):
 class GoogleSyncResult(GoogleCalendarStatus):
     synced: int = 0
     failed: int = 0
+
+
+class GooglePullResult(BaseModel):
+    """Visitas que el usuario movió en su Google Calendar y se reprogramaron en el CRM."""
+
+    updated: int = 0

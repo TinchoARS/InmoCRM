@@ -1,7 +1,9 @@
 """Sincronización de visitas con el Google Calendar personal de cada usuario.
 
-El CRM es la fuente de verdad y la copia va en un solo sentido (CRM → Google): cada visita
-programada del responsable es un evento en su calendario, con los avisos que él eligió.
+Cada visita programada del responsable es un evento en su calendario, con los avisos que eligió.
+El CRM copia todo a Google (alta, cambios, cancelación). De vuelta solo se trae una cosa: si el
+usuario mueve el evento en Google (día, hora o duración), la visita se reprograma en el CRM
+(`pull_user_changes`, que la agenda llama al abrirse).
 Un fallo de Google nunca hace fallar la operación del CRM: queda en `visit.google_sync_error`.
 """
 
@@ -23,7 +25,7 @@ from app.core.config import settings
 from app.models.crm import Visit
 from app.models.google_calendar import GoogleCalendarConnection, GooglePendingDeletion
 from app.models.user import User
-from app.services.crm import LOCAL_TZ, as_utc, client_name
+from app.services.crm import LOCAL_TZ, as_utc, client_name, local_text, log_activity
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +37,10 @@ TIMEZONE = "America/Argentina/Buenos_Aires"
 STATE_PURPOSE = "google_calendar"
 STATE_TTL = timedelta(minutes=15)
 REVOKED_MESSAGE = "Google rechazó el acceso: volvé a conectar tu calendario."
+# Al traer cambios de Google se miran las visitas desde una semana atrás.
+PULL_LOOKBACK = timedelta(days=7)
+PULL_MAX_PAGES = 10
+MIN_DURATION, MAX_DURATION = 15, 480  # mismos límites que el esquema de la visita
 
 
 class GoogleCalendarError(Exception):
@@ -207,6 +213,28 @@ class GoogleApi:
         # Ya borrado desde Google: no es un error.
         if response.status_code not in (200, 204, 404, 410):
             raise self._fail(response, "borrar el evento")
+
+    def list_events(
+        self, access_token: str, calendar_id: str, *, time_min: datetime, page_token: str | None = None
+    ) -> dict[str, Any]:
+        """Una página de eventos que terminan después de `time_min`, solo con los campos que se usan."""
+        params: dict[str, Any] = {
+            "timeMin": time_min.astimezone(UTC).isoformat(),
+            "singleEvents": "false",
+            "maxResults": 250,
+            "fields": "items(id,status,start,end,updated),nextPageToken",
+        }
+        if page_token:
+            params["pageToken"] = page_token
+        response = self._request(
+            "GET",
+            EVENTS_URL.format(calendar_id=calendar_id),
+            params=params,
+            headers={"Authorization": f"Bearer {access_token}"},
+        )
+        if response.status_code != 200:
+            raise self._fail(response, "leer los eventos")
+        return response.json()
 
     def revoke(self, token: str) -> None:
         """400 = el token ya no vale (se revocó antes): cuenta como hecho."""
@@ -434,8 +462,104 @@ def _flush_pending_deletions(db: Session, session: CalendarSession) -> int:
     return failed
 
 
+def _google_time(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        return as_utc(datetime.fromisoformat(value.replace("Z", "+00:00")))
+    except ValueError:
+        return None
+
+
+def _apply_google_move(db: Session, visit: Visit, event: dict[str, Any], user: User | None) -> bool:
+    """Reprograma la visita si el evento se movió en Google después del último cambio en el CRM."""
+    # Los eventos de "todo el día" no tienen hora: se ignoran.
+    start = _google_time((event.get("start") or {}).get("dateTime"))
+    end = _google_time((event.get("end") or {}).get("dateTime"))
+    if start is None or end is None or end <= start:
+        return False
+    changed_at = _google_time(event.get("updated"))
+    if changed_at is not None and changed_at < as_utc(visit.updated_at):
+        return False  # el CRM cambió después: manda el CRM
+    duration = min(max(int((end - start).total_seconds() // 60), MIN_DURATION), MAX_DURATION)
+
+    changes: list[str] = []
+    if start != as_utc(visit.scheduled_at):
+        changes.append(f"reprogramada para el {local_text(start)}")
+    if duration != visit.duration_minutes:
+        changes.append(f"duración {visit.duration_minutes} → {duration} min")
+    if not changes:
+        return False
+    visit.scheduled_at = start
+    visit.duration_minutes = duration
+    log_activity(
+        db,
+        kind="visita_actualizada",
+        description=(
+            f"Visita de {client_name(visit.client)} a {visit.property.address}: "
+            f"{'; '.join(changes)} (desde Google Calendar)."
+        ),
+        user=user,
+        client=visit.client,
+        property=visit.property,
+    )
+    return True
+
+
+def pull_user_changes(db: Session, api: GoogleApi, user_id: int) -> int:
+    """Trae al CRM las visitas que el usuario movió en su Google Calendar. Devuelve cuántas cambiaron.
+
+    Solo mira sus visitas programadas con evento propio y sin cambios pendientes de copiar a Google
+    (si la última copia falló, la versión del CRM es la buena). Nunca lanza: si Google falla, 0."""
+    if not settings.google_enabled:
+        return 0
+    session = _active_session(db, api, user_id, {})
+    if session is None:
+        return 0
+    since = datetime.now(UTC) - PULL_LOOKBACK
+    visits = {
+        visit.google_event_id: visit
+        for visit in db.scalars(
+            select(Visit).where(
+                Visit.google_event_owner_id == user_id,
+                Visit.assigned_to_id == user_id,
+                Visit.status == "programada",
+                Visit.google_event_id.is_not(None),
+                Visit.google_sync_error.is_(None),
+                Visit.scheduled_at >= since,
+            )
+        ).unique()
+    }
+    if not visits:
+        return 0
+    user = db.get(User, user_id)
+    updated = 0
+    try:
+        page_token = None
+        for _ in range(PULL_MAX_PAGES):
+            page = api.list_events(
+                session.access_token(), session.connection.calendar_id, time_min=since, page_token=page_token
+            )
+            for event in page.get("items", []):
+                visit = visits.get(event.get("id"))
+                if visit is not None and event.get("status") != "cancelled":
+                    updated += _apply_google_move(db, visit, event, user)
+            page_token = page.get("nextPageToken")
+            if not page_token:
+                break
+    except GoogleCalendarError as exc:
+        logger.warning("No se pudieron traer los cambios de Google del usuario %s: %s", user_id, exc)
+    except Exception:  # noqa: BLE001 - Google nunca rompe la agenda
+        logger.exception("Error inesperado trayendo los cambios de Google del usuario %s", user_id)
+    # Guarda lo que se alcanzó a traer y, si Google rechazó el acceso, el estado "revocado".
+    db.commit()
+    return updated
+
+
 def sync_user_visits(db: Session, api: GoogleApi, user_id: int) -> tuple[int, int]:
-    """Concilia el calendario del usuario con el CRM. Devuelve (visitas sincronizadas, errores)."""
+    """Concilia el calendario del usuario con el CRM. Devuelve (visitas sincronizadas, errores).
+    Primero trae lo que se movió en Google, para no pisarlo con la versión anterior del CRM."""
+    pull_user_changes(db, api, user_id)
     cache: dict[int, CalendarSession | None] = {}
     synced = failed = 0
     session = _active_session(db, api, user_id, cache)

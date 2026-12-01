@@ -12,6 +12,43 @@ import { CrmDialog, useCrmMutation, type DialogCallbacks } from "./crm-dialog";
 import { formatDateTime, toIsoFromLocal, toLocalDateInputs } from "./format";
 import { Field, FieldError, PairFields, textareaClass, type FixedPair } from "./form-fields";
 
+const visitHours = Array.from({ length: 17 }, (_, index) => String(index + 6).padStart(2, "0"));
+const visitMinutes = ["00", "15", "30", "45"];
+
+function defaultVisitTime() {
+  const currentTime = toLocalDateInputs(new Date().toISOString()).time;
+  const nextHour = String(Number(currentTime.slice(0, 2)) + 1).padStart(2, "0");
+  return visitHours.includes(nextHour) ? `${nextHour}:00` : "09:00";
+}
+
+function VisitTimeSelect({ time, originalTime, onChange, id, "aria-invalid": invalid, "aria-describedby": description }: {
+  time: string;
+  originalTime?: string;
+  onChange: (time: string) => void;
+  id?: string;
+  "aria-invalid"?: boolean;
+  "aria-describedby"?: string;
+}) {
+  const [hour, minute] = time.split(":");
+  const [originalHour, originalMinute] = originalTime?.split(":") ?? [];
+  const hours = originalHour && !visitHours.includes(originalHour) ? [...visitHours, originalHour].sort() : visitHours;
+  const minutes = originalMinute && !visitMinutes.includes(originalMinute)
+    ? [...visitMinutes, originalMinute].sort() : visitMinutes;
+  const selectClass = "min-h-11 min-w-0 px-2 text-base";
+
+  return <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+    <Select id={id} aria-invalid={invalid} aria-describedby={description}
+      value={hour} className={selectClass} onChange={event => onChange(`${event.target.value}:${minute}`)}>
+      {hours.map(option => <option key={option} value={option}>{option}</option>)}
+    </Select>
+    <span aria-hidden="true">:</span>
+    <Select aria-label="Minutos" aria-invalid={invalid} aria-describedby={description}
+      value={minute} className={selectClass} onChange={event => onChange(`${hour}:${event.target.value}`)}>
+      {minutes.map(option => <option key={option} value={option}>{option}</option>)}
+    </Select>
+  </div>;
+}
+
 export function VisitFormDialog({ visit, onClose, onChanged, ...fixed }: FixedPair & DialogCallbacks & {
   visit?: Visit;
 }) {
@@ -19,7 +56,8 @@ export function VisitFormDialog({ visit, onClose, onChanged, ...fixed }: FixedPa
   const [client, setClient] = useState<ClientRef | null>(null);
   const [property, setProperty] = useState<PropertyRef | null>(null);
   const [date, setDate] = useState(() => toLocalDateInputs(visit?.scheduled_at ?? new Date().toISOString()).date);
-  const [time, setTime] = useState(() => visit ? toLocalDateInputs(visit.scheduled_at).time : "");
+  const previous = visit && toLocalDateInputs(visit.scheduled_at);
+  const [time, setTime] = useState(() => previous?.time ?? defaultVisitTime());
   const [duration, setDuration] = useState(visit?.duration_minutes ?? 60);
   const [notes, setNotes] = useState(visit?.notes ?? "");
   const [assignedTo, setAssignedTo] = useState(visit ? visit.assigned_to?.id ?? 0 : Number(currentUser.id));
@@ -75,11 +113,6 @@ export function VisitFormDialog({ visit, onClose, onChanged, ...fixed }: FixedPa
       });
       return;
     }
-    const previous = visit && toLocalDateInputs(visit.scheduled_at);
-    if (time && time !== previous?.time && Number(time.slice(3)) % 15 !== 0) {
-      setErrors({ scheduled_at: "Elegí una hora en intervalos de 15 minutos." });
-      return;
-    }
     let scheduledAt: string;
     try {
       scheduledAt = previous?.date === date && previous.time === time && visit
@@ -101,14 +134,14 @@ export function VisitFormDialog({ visit, onClose, onChanged, ...fixed }: FixedPa
       client={client} property={property}
       onClientChange={value => { setClient(value); setConflict(undefined); }}
       onPropertyChange={value => { setProperty(value); setConflict(undefined); }} errors={errors} />
-    <div className="grid min-w-0 grid-cols-2 gap-2">
+    <div className="grid min-w-0 gap-2 sm:grid-cols-2">
       <Field label="Día" error={errors.scheduled_at}>
-        <Input type="date" required value={date} className="min-w-0 px-2 text-base"
+        <Input type="date" required value={date} className="min-h-11 min-w-0 px-2 text-base"
           onChange={event => { setDate(event.target.value); setConflict(undefined); }} />
       </Field>
       <Field label="Hora" error={errors.scheduled_at}>
-        <Input type="time" required step={900} value={time} className="min-w-0 px-2 text-base"
-          onChange={event => { setTime(event.target.value); setConflict(undefined); }} />
+        <VisitTimeSelect time={time} originalTime={previous?.time}
+          onChange={value => { setTime(value); setConflict(undefined); }} />
       </Field>
     </div>
     <Field label="Duración" error={errors.duration_minutes}>

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { Sparkles } from "lucide-react";
 import { AssistantActionCard } from "@/components/assistant/assistant-action-card";
+import { AssistantText } from "@/components/assistant/assistant-text";
 import { Button } from "@/components/ui/button";
 import type { AssistantMessage } from "@/types/assistant";
 
@@ -32,7 +33,8 @@ export function AssistantMessageBubble({ message, busy, processingAction, onReso
   return (
     <div className="w-fit min-w-0 max-w-[95%] space-y-2 sm:max-w-[85%]">
       <div className="rounded-2xl rounded-bl-sm border border-line bg-surface px-4 py-3 text-sm shadow-soft">
-        <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]"><span className="sr-only">Asistente: </span>{message.content}</p>
+        <span className="sr-only">Asistente: </span>
+        <AssistantText text={message.content} />
       </div>
       {message.actions.length > 0 && (
         <ul aria-label="Acciones propuestas" className="space-y-2">

@@ -1,6 +1,6 @@
 """Semana 5: agenda personal sincronizada con el Google Calendar de cada usuario."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlparse
 
 import jwt
@@ -29,7 +29,9 @@ class FakeGoogle:
         self.fail_insert = False
         self.fail_delete = False
         self.fail_revoke = False
+        self.fail_list = False
         self.inserts = 0
+        self.list_calls = 0
 
     def authorization_url(self, state, code_challenge):
         return GoogleApi().authorization_url(state, code_challenge)
@@ -65,6 +67,40 @@ class FakeGoogle:
         if event_id not in self.events:
             raise GoogleCalendarError("El evento ya no existe en Google Calendar.", not_found=True)
         self.events[event_id] = {"token": access_token, "body": body}
+
+    def list_events(self, access_token, calendar_id, *, time_min, page_token=None):
+        if self.fail_list:
+            raise GoogleCalendarError("Google Calendar respondió un error (500) al leer los eventos.")
+        self.list_calls += 1
+        items = [
+            {
+                "id": event_id,
+                "status": event.get("status", "confirmed"),
+                "start": event["body"]["start"],
+                "end": event["body"]["end"],
+                "updated": event.get("updated", "2000-01-01T00:00:00Z"),
+            }
+            for event_id, event in self.events.items()
+        ]
+        # Dos páginas, para probar la paginación.
+        half = len(items) // 2
+        return {"items": items[half:]} if page_token else {"items": items[:half], "nextPageToken": "p2"}
+
+    def move(self, event_id, start: datetime, minutes: int, *, updated: datetime | None = None, all_day=False):
+        """Simula que el usuario movió el evento a mano en Google Calendar."""
+        local = start.astimezone(timezone(timedelta(hours=-3)))
+        event = self.events[event_id]
+        if all_day:
+            event["body"] = {**event["body"], "start": {"date": local.date().isoformat()},
+                             "end": {"date": (local + timedelta(days=1)).date().isoformat()}}
+        else:
+            event["body"] = {
+                **event["body"],
+                "start": {"dateTime": local.isoformat(), "timeZone": "America/Argentina/Buenos_Aires"},
+                "end": {"dateTime": (local + timedelta(minutes=minutes)).isoformat()},
+            }
+        stamp = updated or datetime.now(UTC) + timedelta(minutes=1)
+        event["updated"] = stamp.isoformat().replace("+00:00", "Z")
 
     def delete_event(self, access_token, calendar_id, event_id):
         if self.fail_delete:
@@ -486,3 +522,122 @@ def test_disconnect_keeps_connection_if_google_does_not_revoke(client, google):
     google.fail_revoke = False
     assert client.delete("/api/google-calendar").status_code == 204
     assert google.revoked == ["refresh-ana"]
+
+
+# ---------------------------------------------------------------------------
+# Cambios hechos en Google Calendar → CRM
+# ---------------------------------------------------------------------------
+
+
+def _start(days=3, hour=11, minute=30) -> datetime:
+    return datetime.fromisoformat(_at(days=days, hour=hour)).replace(minute=minute)
+
+
+def test_moving_event_in_google_reschedules_visit(client, google):
+    _connect(client)
+    person, prop = _client(client), _property(client)
+    visit = _visit(client, person, prop, duration_minutes=60)
+    other = _visit(client, _client(client, "Bea"), prop, scheduled_at=_at(days=2))
+    event_id = f"crmvisita{visit['id']}"
+    google.move(event_id, _start(), 90)
+
+    response = client.post("/api/google-calendar/pull")
+    assert response.status_code == 200, response.text
+    assert response.json() == {"updated": 1}
+    moved = client.get(f"/api/visits/{visit['id']}").json()
+    assert datetime.fromisoformat(moved["scheduled_at"]) == _start()
+    assert moved["duration_minutes"] == 90
+    assert moved["google_synced"] is True
+    untouched = client.get(f"/api/visits/{other['id']}").json()
+    assert untouched["scheduled_at"] == other["scheduled_at"]
+
+    history = client.get("/api/activities", params={"client_id": person["id"]}).json()
+    items = history["items"] if isinstance(history, dict) else history
+    assert any("desde Google Calendar" in item["description"] and "11:30" in item["description"] for item in items)
+
+    # Ya está al día: volver a traer no cambia nada.
+    assert client.post("/api/google-calendar/pull").json() == {"updated": 0}
+
+
+def test_crm_change_after_google_wins(client, google):
+    _connect(client)
+    person, prop = _client(client), _property(client)
+    visit = _visit(client, person, prop)
+    event_id = f"crmvisita{visit['id']}"
+    # Movido en Google ANTES del último cambio del CRM.
+    google.move(event_id, _start(), 60, updated=datetime.now(UTC) - timedelta(days=1))
+    assert client.post("/api/google-calendar/pull").json() == {"updated": 0}
+    assert client.get(f"/api/visits/{visit['id']}").json()["scheduled_at"] == visit["scheduled_at"]
+
+
+def test_pull_skips_visits_with_pending_changes_and_all_day_events(client, google):
+    _connect(client)
+    person, prop = _client(client), _property(client)
+    pending = _visit(client, person, prop)
+    all_day = _visit(client, _client(client, "Bea"), prop, scheduled_at=_at(days=2))
+    google.move(f"crmvisita{all_day['id']}", _start(), 60, all_day=True)
+    # La última copia a Google falló: lo que vale es el CRM.
+    google.move(f"crmvisita{pending['id']}", _start(), 60)
+    google.fail_insert = True
+    google.events.pop(f"crmvisita{pending['id']}")
+    client.patch(f"/api/visits/{pending['id']}", json={"notes": "cambio local"})
+    assert client.get(f"/api/visits/{pending['id']}").json()["google_sync_error"]
+    google.fail_insert = False
+
+    assert client.post("/api/google-calendar/pull").json() == {"updated": 0}
+    assert client.get(f"/api/visits/{all_day['id']}").json()["scheduled_at"] == all_day["scheduled_at"]
+
+
+def test_pull_clamps_duration_and_ignores_finished_visits(client, google):
+    _connect(client)
+    person, prop = _client(client), _property(client)
+    long_visit = _visit(client, person, prop)
+    done = _visit(client, _client(client, "Bea"), prop, scheduled_at=_at(days=2))
+    client.patch(f"/api/visits/{done['id']}", json={"status": "realizada"})
+    google.move(f"crmvisita{long_visit['id']}", _start(), 600)
+    google.move(f"crmvisita{done['id']}", _start(days=4), 60)
+
+    assert client.post("/api/google-calendar/pull").json() == {"updated": 1}
+    assert client.get(f"/api/visits/{long_visit['id']}").json()["duration_minutes"] == 480
+    assert client.get(f"/api/visits/{done['id']}").json()["scheduled_at"] == done["scheduled_at"]
+
+
+def test_pull_without_connection_or_with_google_down_returns_zero(client, google):
+    assert client.post("/api/google-calendar/pull").json() == {"updated": 0}
+    assert google.list_calls == 0
+    _connect(client)
+    person, prop = _client(client), _property(client)
+    visit = _visit(client, person, prop)
+    google.move(f"crmvisita{visit['id']}", _start(), 60)
+    google.fail_list = True
+    assert client.post("/api/google-calendar/pull").json() == {"updated": 0}
+    google.fail_list = False
+    google.fail_refresh = True
+    assert client.post("/api/google-calendar/pull").json() == {"updated": 0}
+    assert client.get("/api/google-calendar").json()["status"] == "revocado"
+
+
+def test_pull_only_touches_own_calendar(client, employee_client, google, employee_user):
+    _connect(client)
+    person, prop = _client(client), _property(client)
+    visit = _visit(client, person, prop)
+    google.move(f"crmvisita{visit['id']}", _start(), 60)
+    # El empleado no tiene calendario conectado: no trae nada ni toca la visita del admin.
+    assert employee_client.post("/api/google-calendar/pull").json() == {"updated": 0}
+    assert client.get(f"/api/visits/{visit['id']}").json()["scheduled_at"] == visit["scheduled_at"]
+
+
+def test_manual_sync_keeps_google_moves(client, google):
+    _connect(client)
+    person, prop = _client(client), _property(client)
+    visit = _visit(client, person, prop)
+    event_id = f"crmvisita{visit['id']}"
+    google.move(event_id, _start(), 60)
+    body = client.post("/api/google-calendar/sync").json()
+    assert body["synced"] == 1 and body["failed"] == 0
+    assert datetime.fromisoformat(client.get(f"/api/visits/{visit['id']}").json()["scheduled_at"]) == _start()
+    assert google.events[event_id]["body"]["start"]["dateTime"].endswith("11:30:00-03:00")
+
+
+def test_pull_requires_auth(anon_client):
+    assert anon_client.post("/api/google-calendar/pull").status_code == 401

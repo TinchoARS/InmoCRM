@@ -1,5 +1,5 @@
 import { apiRequest } from "@/lib/http";
-import type { GoogleCalendarStatus, GoogleSyncResult } from "@/types/google-calendar";
+import type { GoogleCalendarStatus, GooglePullResult, GoogleSyncResult } from "@/types/google-calendar";
 
 export function fetchGoogleCalendarStatus() {
   return apiRequest<GoogleCalendarStatus>("/google-calendar", {}, "No se pudo consultar Google Calendar");
@@ -34,6 +34,14 @@ export function updateGoogleReminders(reminderMinutes: number[]) {
 /** Vuelve a copiar las próximas visitas. 409 si no está conectado. */
 export function syncGoogleCalendar() {
   return apiRequest<GoogleSyncResult>("/google-calendar/sync", { method: "POST" }, "No se pudo sincronizar");
+}
+
+/**
+ * Trae al CRM las visitas que el usuario movió en su Google Calendar (día, hora o duración).
+ * Sin conexión o sin cambios devuelve { updated: 0 }. Si updated > 0, recargar la agenda.
+ */
+export function pullGoogleChanges() {
+  return apiRequest<GooglePullResult>("/google-calendar/pull", { method: "POST" }, "No se pudieron traer los cambios de Google");
 }
 
 /** Saca del calendario los eventos de visitas futuras y quita el permiso. */

@@ -125,7 +125,7 @@ Documentación completa en `http://localhost:8000/docs`.
 
 ### Agenda y Google Calendar
 
-Cada usuario puede conectar su propio Google Calendar desde la Agenda: sus visitas programadas se copian solas como eventos con aviso en el celular. La sincronización es en un solo sentido (del CRM a Google) y, si no se configuran credenciales, la agenda funciona igual.
+Cada usuario puede conectar su propio Google Calendar desde la Agenda: sus visitas programadas se copian solas como eventos con aviso en el celular. Todo cambio en el CRM se copia a Google; de vuelta, si el usuario mueve un evento en Google Calendar (día, hora o duración), la visita se reprograma en el CRM al abrir la Agenda y queda en el historial. Si no se configuran credenciales, la agenda funciona igual.
 
 **Cómo crear las credenciales (una sola vez):**
 
@@ -143,6 +143,7 @@ Cada usuario puede conectar su propio Google Calendar desde la Agenda: sus visit
 | `POST` | `/api/google-calendar/callback` | `{code, state}` → guarda la conexión y copia las próximas visitas |
 | `PATCH` | `/api/google-calendar` | `{reminder_minutes}` (hasta 5, en minutos) y los aplica |
 | `POST` | `/api/google-calendar/sync` | Reintenta copiar las próximas visitas |
+| `POST` | `/api/google-calendar/pull` | Trae al CRM las visitas que se movieron en Google Calendar (`{updated}`; 0 sin conexión) |
 | `DELETE` | `/api/google-calendar` | Desconecta: borra eventos futuros y revoca el permiso |
 
 ### Permisos

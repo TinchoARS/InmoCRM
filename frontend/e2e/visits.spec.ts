@@ -19,7 +19,8 @@ test("el admin agenda una visita y la marca como realizada", async ({ page }) =>
   await schedule.getByLabel("Propiedad", { exact: true }).fill(property.address);
   await schedule.getByRole("button", { name: new RegExp(property.address) }).click();
   await schedule.getByLabel("Día").fill(date);
-  await schedule.getByLabel("Hora").fill("10:00");
+  await schedule.getByLabel("Hora").selectOption("10");
+  await schedule.getByLabel("Minutos").selectOption("00");
   await schedule.getByRole("button", { name: "Agendar", exact: true }).click();
   await expect(schedule).toBeHidden();
 

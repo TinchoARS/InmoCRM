@@ -17,6 +17,7 @@ from app.schemas.google_calendar import (
     GoogleCalendarStatus,
     GoogleCallbackRequest,
     GoogleConnectResponse,
+    GooglePullResult,
     GoogleSettingsUpdate,
     GoogleSyncResult,
 )
@@ -29,6 +30,7 @@ from app.services.google_calendar import (
     encrypt_token,
     get_connection,
     get_google_api,
+    pull_user_changes,
     read_state,
     remove_future_events,
     sync_user_visits,
@@ -168,6 +170,17 @@ def sync_now(
     synced, failed = sync_user_visits(db, google, current_user.id)
     db.refresh(connection)
     return GoogleSyncResult(**_status(connection).model_dump(), synced=synced, failed=failed)
+
+
+@router.post("/pull", response_model=GooglePullResult)
+def pull_changes(
+    db: Session = Depends(db_session),
+    google: GoogleApi = Depends(get_google_api),
+    current_user: User = Depends(get_current_user),
+) -> GooglePullResult:
+    """Trae al CRM las visitas que el usuario movió en su Google Calendar (día, hora o duración).
+    La agenda lo llama sola al abrirse: sin credenciales, sin conexión o si Google falla devuelve 0."""
+    return GooglePullResult(updated=pull_user_changes(db, google, current_user.id))
 
 
 @router.delete("", status_code=status.HTTP_204_NO_CONTENT)

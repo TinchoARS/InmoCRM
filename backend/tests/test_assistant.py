@@ -77,11 +77,12 @@ def test_requires_login(anon_client):
 
 
 def test_enabled_by_settings():
-    assert Settings(secret_key="x" * 40).assistant_enabled is False
-    assert Settings(secret_key="x" * 40, assistant_provider="anthropic").assistant_enabled is False
-    assert Settings(secret_key="x" * 40, assistant_provider="anthropic", assistant_api_key="k").assistant_enabled
-    assert not Settings(secret_key="x" * 40, assistant_provider="openai", assistant_model="m").assistant_enabled
+    assert Settings(_env_file=None, secret_key="x" * 40).assistant_enabled is False
+    assert Settings(_env_file=None, secret_key="x" * 40, assistant_provider="anthropic").assistant_enabled is False
+    assert Settings(_env_file=None, secret_key="x" * 40, assistant_provider="anthropic", assistant_api_key="k").assistant_enabled
+    assert not Settings(_env_file=None, secret_key="x" * 40, assistant_provider="openai", assistant_model="m").assistant_enabled
     assert Settings(
+        _env_file=None,
         secret_key="x" * 40, assistant_provider="openai", assistant_model="m", assistant_base_url="http://x/v1"
     ).assistant_enabled
 
@@ -525,6 +526,7 @@ def test_openai_compatible_translation():
         )
 
     config = Settings(
+        _env_file=None,
         secret_key="x" * 40,
         assistant_provider="openai",
         assistant_model="modelo-barato",
@@ -564,6 +566,7 @@ def test_openai_api_uses_max_completion_tokens():
         return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {"content": "Hola"}}]})
 
     config = Settings(
+        _env_file=None,
         secret_key="x" * 40, assistant_provider="openai", assistant_model="gpt-6-luna", assistant_base_url="https://api.openai.com/v1"
     )
     OpenAICompatibleLlm(config, transport=httpx.MockTransport(handler)).complete(
@@ -574,11 +577,26 @@ def test_openai_api_uses_max_completion_tokens():
 
 def test_openai_compatible_errors():
     config = Settings(
+        _env_file=None,
         secret_key="x" * 40, assistant_provider="openai", assistant_model="m", assistant_base_url="http://x/v1"
     )
     provider = OpenAICompatibleLlm(config, transport=httpx.MockTransport(lambda _r: httpx.Response(401)))
     with pytest.raises(LlmError, match="clave"):
         provider.complete(system="", context="", tools=[], turns=[Turn(role="user", text="hola")])
+
+    # Sin saldo (OpenAI lo informa como 429 insufficient_quota) no es "demasiados pedidos".
+    no_quota = {"error": {"code": "insufficient_quota", "message": "You exceeded your current quota"}}
+    daily = {"errors": [{"message": "you have used up your daily free allocation of 10,000 neurons"}]}
+    for status_code, body, expected in (
+        (429, no_quota, "no tiene saldo"),
+        (429, daily, "cupo gratis del día"),
+        (429, {}, "demasiados pedidos"),
+    ):
+        provider = OpenAICompatibleLlm(
+            config, transport=httpx.MockTransport(lambda _r, s=status_code, b=body: httpx.Response(s, json=b))
+        )
+        with pytest.raises(LlmError, match=expected):
+            provider.complete(system="", context="", tools=[], turns=[Turn(role="user", text="hola")])
 
     # Un 200 con forma inválida también es una falla del proveedor (502 y no consume cupo).
     for body in ({"choices": None}, {"choices": [{"message": None}]}, {"choices": [None]}, []):
@@ -609,7 +627,7 @@ def test_anthropic_translation():
         stop_reason="tool_use",
         usage=SimpleNamespace(input_tokens=10, cache_read_input_tokens=900, cache_creation_input_tokens=0, output_tokens=20),
     )
-    config = Settings(secret_key="x" * 40, assistant_provider="anthropic", assistant_api_key="k")
+    config = Settings(_env_file=None, secret_key="x" * 40, assistant_provider="anthropic", assistant_api_key="k")
     provider = AnthropicLlm(config)
     beta = _FakeMessages(response)
     provider._client = SimpleNamespace(beta=SimpleNamespace(messages=beta), messages=_FakeMessages(response))
@@ -644,6 +662,7 @@ def test_anthropic_other_model_skips_fallbacks():
         usage=SimpleNamespace(input_tokens=5, output_tokens=1),
     )
     config = Settings(
+        _env_file=None,
         secret_key="x" * 40, assistant_provider="anthropic", assistant_api_key="k", assistant_model="claude-haiku-5-5"
     )
     provider = AnthropicLlm(config)
@@ -654,9 +673,31 @@ def test_anthropic_other_model_skips_fallbacks():
     assert reply.stop == "end" and reply.text == "Hola"
 
 
+def test_anthropic_without_credit_says_so():
+    import anthropic
+
+    class NoCredit:
+        def create(self, **_kwargs):
+            request = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+            raise anthropic.BadRequestError(
+                "credit",
+                response=httpx.Response(400, request=request),
+                body={"type": "error", "error": {"type": "invalid_request_error", "message": "Your credit balance is too low to access the Anthropic API."}},
+            )
+
+    config = Settings(
+        _env_file=None,
+        secret_key="x" * 40, assistant_provider="anthropic", assistant_api_key="k", assistant_model="claude-haiku-5-5"
+    )
+    provider = AnthropicLlm(config)
+    provider._client = SimpleNamespace(messages=NoCredit())
+    with pytest.raises(LlmError, match="no tiene saldo"):
+        provider.complete(system="", context="", tools=[], turns=[Turn(role="user", text="hola")])
+
+
 def test_build_llm_from_settings():
-    assert llm_module.build_llm(Settings(secret_key="x" * 40)) is None
+    assert llm_module.build_llm(Settings(_env_file=None, secret_key="x" * 40)) is None
     built = llm_module.build_llm(
-        Settings(secret_key="x" * 40, assistant_provider="openai", assistant_model="m", assistant_base_url="http://x/v1")
+        Settings(_env_file=None, secret_key="x" * 40, assistant_provider="openai", assistant_model="m", assistant_base_url="http://x/v1")
     )
     assert isinstance(built, OpenAICompatibleLlm) and built.model == "m"

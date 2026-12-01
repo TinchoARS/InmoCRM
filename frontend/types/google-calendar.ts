@@ -34,3 +34,9 @@ export function reminderLabel(minutes: number) {
   if (minutes % 60 === 0) return `${minutes / 60} horas antes`;
   return `${minutes} minutos antes`;
 }
+
+/** Resultado de traer los cambios hechos en Google Calendar (POST /api/google-calendar/pull). */
+export type GooglePullResult = {
+  /** Visitas que se movieron en Google y se actualizaron en el CRM. 0 si no hubo cambios o no hay conexión. */
+  updated: number;
+};

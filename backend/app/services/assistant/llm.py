@@ -12,6 +12,7 @@ lo traduce al suyo:
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 
@@ -22,6 +23,25 @@ from app.core.config import Settings, settings
 DEFAULT_ANTHROPIC_MODEL = "claude-opus-5-5"
 # Modelos de Claude que aceptan el respaldo automático del servidor cuando rechazan un pedido.
 _ANTHROPIC_FALLBACK_MODELS = {"claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5"}
+
+
+logger = logging.getLogger(__name__)
+
+NO_CREDIT_MESSAGE = "La cuenta del proveedor de AI no tiene saldo. Cargá crédito en su consola y probá de nuevo."
+
+
+def _provider_error(status_code: int, detail: str) -> LlmError:
+    """Error legible para el usuario; el detalle del proveedor queda en el log (nunca trae la clave)."""
+    logger.warning("El proveedor del asistente respondió %s: %s", status_code, detail[:500])
+    lowered = detail.lower()
+    if "credit balance" in lowered or "insufficient_quota" in lowered:
+        return LlmError(NO_CREDIT_MESSAGE)
+    if "free allocation" in lowered:
+        # Cloudflare Workers AI: cupo gratis de 10.000 neurons por día, se renueva a las 00:00 UTC.
+        return LlmError("Se terminó el cupo gratis del día del proveedor de AI. Se renueva a las 21 (hora de Argentina).")
+    if status_code == 429:
+        return LlmError("El asistente recibió demasiados pedidos. Probá en un minuto.")
+    return LlmError(f"El proveedor del asistente respondió con un error ({status_code}).")
 
 
 class LlmError(Exception):
@@ -153,10 +173,10 @@ class AnthropicLlm:
                 response = self._client.messages.create(**params)
         except anthropic.AuthenticationError as error:
             raise LlmError("La clave del asistente no es válida. Revisá ASSISTANT_API_KEY.") from error
-        except anthropic.RateLimitError as error:
-            raise LlmError("El asistente recibió demasiados pedidos. Probá en un minuto.") from error
         except anthropic.APIStatusError as error:
-            raise LlmError(f"El proveedor del asistente respondió con un error ({error.status_code}).") from error
+            body = error.body if isinstance(error.body, dict) else {}
+            inner = body.get("error") if isinstance(body.get("error"), dict) else {}
+            raise _provider_error(error.status_code, str(inner.get("message") or error)) from error
         except anthropic.APIConnectionError as error:
             raise LlmError("No se pudo conectar con el proveedor del asistente.") from error
 
@@ -251,10 +271,8 @@ class OpenAICompatibleLlm:
             raise LlmError("No se pudo conectar con el proveedor del asistente.") from error
         if response.status_code == 401:
             raise LlmError("La clave del asistente no es válida. Revisá ASSISTANT_API_KEY.")
-        if response.status_code == 429:
-            raise LlmError("El asistente recibió demasiados pedidos. Probá en un minuto.")
         if response.status_code >= 400:
-            raise LlmError(f"El proveedor del asistente respondió con un error ({response.status_code}).")
+            raise _provider_error(response.status_code, response.text)
         try:
             return self._reply(response.json())
         except (ValueError, KeyError, IndexError, TypeError, AttributeError) as error:

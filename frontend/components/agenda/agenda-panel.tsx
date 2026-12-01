@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CalendarPlus } from "lucide-react";
 import { GoogleCalendarCard } from "@/components/agenda/google-calendar-card";
 import { useCurrentUser } from "@/components/current-user";
@@ -12,6 +12,7 @@ import { VisitFormDialog } from "@/components/crm/visit-form-dialog";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { fetchVisits } from "@/lib/crm-api";
+import { pullGoogleChanges } from "@/lib/google-calendar-api";
 import { fetchUserOptions } from "@/lib/users-api";
 import type { UserRef, Visit } from "@/types/crm";
 
@@ -32,6 +33,13 @@ export function AgendaPanel() {
   const [attempt, setAttempt] = useState(0);
   const [scheduling, setScheduling] = useState(false);
   const [refresh, setRefresh] = useState(() => ({ now: new Date().toISOString(), revision: 0 }));
+  const [googleUpdateCount, setGoogleUpdateCount] = useState(0);
+  const googlePull = useRef({
+    active: false,
+    pending: false,
+    lastStartedAt: -Infinity,
+    noticeTimeout: undefined as number | undefined
+  });
   const assignedTo = currentUser.isAdmin ? selectedUser ?? ownId : ownId;
 
   useEffect(() => {
@@ -45,9 +53,47 @@ export function AgendaPanel() {
     return () => { active = false; };
   }, [currentUser.isAdmin, attempt]);
 
-  function refreshVisits() {
+  const refreshVisits = useCallback(() => {
     setRefresh(value => ({ now: new Date().toISOString(), revision: value.revision + 1 }));
-  }
+  }, []);
+
+  useEffect(() => {
+    const pull = googlePull.current;
+    pull.active = true;
+
+    async function syncGoogleVisits() {
+      const now = performance.now();
+      if (pull.pending || now - pull.lastStartedAt < 30_000) return;
+      pull.lastStartedAt = now;
+      pull.pending = true;
+      try {
+        const { updated } = await pullGoogleChanges();
+        if (!pull.active || updated <= 0) return;
+        refreshVisits();
+        setGoogleUpdateCount(updated);
+        window.clearTimeout(pull.noticeTimeout);
+        pull.noticeTimeout = window.setTimeout(() => setGoogleUpdateCount(0), 5_000);
+      } catch {
+        // La agenda sigue disponible si falla la sincronización con Google.
+      } finally {
+        pull.pending = false;
+      }
+    }
+
+    function syncWhenVisible() {
+      if (document.visibilityState === "visible") void syncGoogleVisits();
+    }
+
+    void syncGoogleVisits();
+    document.addEventListener("visibilitychange", syncWhenVisible);
+    window.addEventListener("focus", syncGoogleVisits);
+    return () => {
+      pull.active = false;
+      document.removeEventListener("visibilitychange", syncWhenVisible);
+      window.removeEventListener("focus", syncGoogleVisits);
+      window.clearTimeout(pull.noticeTimeout);
+    };
+  }, [refreshVisits]);
 
   return <div className="grid min-w-0 gap-4">
     <header className="flex flex-wrap items-center justify-between gap-3">
@@ -90,6 +136,10 @@ export function AgendaPanel() {
     </div>
 
     {assignedTo === ownId && <GoogleCalendarCard onChanged={refreshVisits} />}
+    {googleUpdateCount > 0 && <p role="status" className="text-sm text-secondary">
+      {googleUpdateCount === 1 ? "Se actualizó 1 visita desde Google Calendar."
+        : `Se actualizaron ${googleUpdateCount} visitas desde Google Calendar.`}
+    </p>}
     <AgendaVisits key={`${assignedTo}-${period}`} assignedTo={assignedTo} period={period}
       now={refresh.now} revision={refresh.revision} onChanged={refreshVisits} />
     {scheduling && <VisitFormDialog onClose={() => setScheduling(false)} onChanged={refreshVisits} />}
