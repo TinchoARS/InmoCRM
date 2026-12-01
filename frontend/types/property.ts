@@ -17,7 +17,19 @@ export type Property = {
   currency: PropertyCurrency;
   bedrooms: number | null;
   bathrooms: number | null;
+  /** Superficie total. */
   area_m2: number | null;
+  covered_area_m2: number | null;
+  /** Ambientes (como se cuentan en Argentina). */
+  rooms: number | null;
+  garages: number | null;
+  /** Antigüedad en años; 0 = a estrenar. */
+  age_years: number | null;
+  /** Expensas mensuales, en pesos. */
+  expenses: number | null;
+  /** Coordenadas: van las dos o ninguna (422 si llega una sola). */
+  latitude: number | null;
+  longitude: number | null;
   description: string | null;
   created_by: PropertyOwner | null;
   created_at: string;
@@ -79,6 +91,13 @@ export type PropertyFormData = {
   bedrooms: string;
   bathrooms: string;
   area_m2: string;
+  covered_area_m2: string;
+  rooms: string;
+  garages: string;
+  age_years: string;
+  expenses: string;
+  latitude: string;
+  longitude: string;
   description: string;
 };
 
@@ -169,6 +188,13 @@ export const EMPTY_PROPERTY_FORM: PropertyFormData = {
   bedrooms: "",
   bathrooms: "",
   area_m2: "",
+  covered_area_m2: "",
+  rooms: "",
+  garages: "",
+  age_years: "",
+  expenses: "",
+  latitude: "",
+  longitude: "",
   description: ""
 };
 

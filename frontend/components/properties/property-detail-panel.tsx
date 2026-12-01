@@ -17,6 +17,7 @@ import {
 import { DeleteConfirmation } from "./delete-confirmation";
 import { PropertyFormDialog } from "./property-form-dialog";
 import { PropertyGallery } from "./property-gallery";
+import { PropertyPortalsCard } from "./property-portals-card";
 import { PropertyStatusBadge } from "./property-status-badge";
 
 export function PropertyDetailPanel({ id }: { id: number }) {
@@ -82,18 +83,39 @@ export function PropertyDetailPanel({ id }: { id: number }) {
             <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {[
                 ["Precio", property.price === null ? "Sin precio" : `${property.currency} ${property.price.toLocaleString("es-AR")}`],
-                ["Superficie", property.area_m2 === null ? "Sin indicar" : `${property.area_m2.toLocaleString("es-AR")} m²`],
+                ["Sup. total", property.area_m2 === null ? "Sin indicar" : `${property.area_m2.toLocaleString("es-AR")} m²`],
                 ["Dormitorios", property.bedrooms ?? "Sin indicar"],
-                ["Baños", property.bathrooms ?? "Sin indicar"]
-              ].map(([label, value], index) => (
+                ["Baños", property.bathrooms ?? "Sin indicar"],
+                ["Sup. cubierta", property.covered_area_m2 == null ? null : `${property.covered_area_m2.toLocaleString("es-AR")} m²`],
+                ["Ambientes", property.rooms],
+                ["Cocheras", property.garages],
+                ["Antigüedad", property.age_years == null ? null : property.age_years === 0 ? "A estrenar" : `${property.age_years} años`],
+                ["Expensas", property.expenses == null ? null : `ARS ${property.expenses.toLocaleString("es-AR")}`]
+              ].map(([label, value], index) => value != null && (
                 <div key={label} className={`min-w-0 rounded-xl p-3 ${index === 0 ? "bg-brand-soft text-brand-strong" : "bg-field"}`}>
                   <dt className="text-xs font-medium">{label}</dt><dd className="mt-1 font-semibold [overflow-wrap:anywhere]">{value}</dd>
                 </div>
               ))}
+              {property.latitude != null && property.longitude != null && (
+                <div className="min-w-0 rounded-xl bg-field px-3 pt-3">
+                  <dt className="text-xs font-medium">Ubicación</dt>
+                  <dd>
+                    <a href={`https://www.google.com/maps?q=${property.latitude},${property.longitude}`}
+                      target="_blank" rel="noopener noreferrer"
+                      className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">
+                      Ver en el mapa
+                    </a>
+                  </dd>
+                </div>
+              )}
             </dl>
             {property.description && <p className="whitespace-pre-line text-sm leading-6 text-secondary">{property.description}</p>}
           </Card>
           <PropertyGallery id={id} canEdit={property.can_edit} address={property.address} images={property.images} onImages={updateImages} busy={galleryBusy} onBusy={setGalleryBusy} />
+          {/* Cambiar datos o fotos deja el aviso desactualizado: la tarjeta se vuelve a pedir. */}
+          <PropertyPortalsCard propertyId={property.id}
+            coordinates={property.latitude != null && property.longitude != null ? { latitude: property.latitude, longitude: property.longitude } : null}
+            refreshKey={`${property.updated_at}|${property.images.map(image => image.id).join(",")}`} />
           <RelationTabs key={property.id} propertyId={property.id} propertyAddress={property.address} propertyCurrency={property.currency} />
           {property.can_edit && editing && <PropertyFormDialog property={property} onClose={() => setEditing(false)} onSaved={saved => {
             setProperty(saved);

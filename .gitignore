@@ -26,6 +26,7 @@ run-logs/
 # tests de punta a punta (Playwright)
 backend/uploads-e2e/
 frontend/.next-e2e/
+frontend/.next-build/
 frontend/test-results/
 frontend/playwright-report/
 frontend/e2e/screenshots/

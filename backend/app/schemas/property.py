@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
 
 OperationType = Literal["venta", "alquiler", "alquiler_temporal"]
 PropertyType = Literal["departamento", "casa", "ph", "terreno", "local", "oficina"]
@@ -36,10 +36,29 @@ class PropertyBase(BaseModel):
     bedrooms: int | None = Field(default=None, ge=0, le=100)
     bathrooms: int | None = Field(default=None, ge=0, le=100)
     area_m2: float | None = Field(default=None, ge=0)
+    covered_area_m2: float | None = Field(default=None, ge=0, le=1_000_000)
+    rooms: int | None = Field(default=None, ge=0, le=100)
+    garages: int | None = Field(default=None, ge=0, le=100)
+    age_years: int | None = Field(default=None, ge=0, le=300)
+    expenses: float | None = Field(default=None, ge=0)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
     description: str | None = Field(default=None, max_length=10_000)
 
 
+def coordinates_error(latitude: float | None, longitude: float | None) -> str | None:
+    if (latitude is None) != (longitude is None):
+        return "Cargá la latitud y la longitud juntas"
+    return None
+
+
 class PropertyCreate(PropertyBase):
+    @model_validator(mode="after")
+    def _coordinates_together(self) -> "PropertyCreate":
+        if message := coordinates_error(self.latitude, self.longitude):
+            raise ValueError(message)
+        return self
+
     @field_validator("status")
     @classmethod
     def _status_matches_operation(cls, value: str, info: ValidationInfo) -> str:
@@ -65,6 +84,13 @@ class PropertyUpdate(BaseModel):
     bedrooms: int | None = Field(default=None, ge=0, le=100)
     bathrooms: int | None = Field(default=None, ge=0, le=100)
     area_m2: float | None = Field(default=None, ge=0)
+    covered_area_m2: float | None = Field(default=None, ge=0, le=1_000_000)
+    rooms: int | None = Field(default=None, ge=0, le=100)
+    garages: int | None = Field(default=None, ge=0, le=100)
+    age_years: int | None = Field(default=None, ge=0, le=300)
+    expenses: float | None = Field(default=None, ge=0)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
     description: str | None = Field(default=None, max_length=10_000)
 
 
@@ -104,6 +130,13 @@ class PropertyFields(BaseModel):
     bedrooms: int | None
     bathrooms: int | None
     area_m2: float | None
+    covered_area_m2: float | None
+    rooms: int | None
+    garages: int | None
+    age_years: int | None
+    expenses: float | None
+    latitude: float | None
+    longitude: float | None
     description: str | None
 
 

@@ -17,6 +17,7 @@ import app.models.property  # noqa: F401
 import app.models.crm  # noqa: F401
 import app.models.google_calendar  # noqa: F401
 import app.models.assistant  # noqa: F401
+import app.models.portal  # noqa: F401
 from app.api.deps import db_session
 from app.core.security import create_access_token, hash_password
 from app.db.base import Base
@@ -51,6 +52,12 @@ def _without_local_google(monkeypatch):
     monkeypatch.setattr(settings, "google_client_id", None)
     monkeypatch.setattr(settings, "google_client_secret", None)
     monkeypatch.setattr(settings, "google_token_key", None)
+    # Lo mismo con Zonaprop: los tests que la usan la prenden con el fixture `zonaprop`.
+    monkeypatch.setattr(settings, "zonaprop_client_id", None)
+    monkeypatch.setattr(settings, "zonaprop_client_secret", None)
+    monkeypatch.setattr(settings, "zonaprop_callback_secret", None)
+    monkeypatch.setattr(settings, "zonaprop_integrator", None)
+    monkeypatch.setattr(settings, "public_media_base_url", None)
 
 
 @pytest.fixture()

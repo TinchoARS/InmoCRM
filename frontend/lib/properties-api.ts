@@ -50,6 +50,13 @@ export function toPropertyPayload(data: PropertyFormData): PropertyPayload {
     bedrooms: toInteger(data.bedrooms),
     bathrooms: toInteger(data.bathrooms),
     area_m2: toNumber(data.area_m2),
+    covered_area_m2: toNumber(data.covered_area_m2),
+    rooms: toInteger(data.rooms),
+    garages: toInteger(data.garages),
+    age_years: toInteger(data.age_years),
+    expenses: toNumber(data.expenses),
+    latitude: toNumber(data.latitude),
+    longitude: toNumber(data.longitude),
     description: data.description.trim() || null
   };
 }

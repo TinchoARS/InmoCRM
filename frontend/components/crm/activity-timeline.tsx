@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import {
-  Building2, CalendarDays, FileText, Handshake, Heart, Link2, Link2Off, Mail, MessageCircle,
+  Building2, CalendarDays, FileText, Globe, Handshake, Heart, Inbox, Link2, Link2Off, Mail, MessageCircle,
   PencilLine, Phone, Share2, Trash2, UserCog, UserPlus, Users, UserX, type LucideIcon
 } from "lucide-react";
 import { useCurrentUser } from "@/components/current-user";
@@ -37,7 +37,9 @@ const activityIcons: Record<ActivityKind, LucideIcon> = {
   cliente_eliminado: UserX,
   propiedad_creada: Building2,
   propiedad_actualizada: PencilLine,
-  propiedad_eliminada: Trash2
+  propiedad_eliminada: Trash2,
+  publicacion_portal: Globe,
+  consulta_portal: Inbox
 };
 
 export function ActivityTimeline({ activities, onChanged, showLinks = false, hasMore = false, onLoadMore, loading = false }: {

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight, Building2, CalendarDays, ClipboardList, KeyRound, Search, UsersRound } from "lucide-react";
 import { formatDay, formatTime } from "@/components/crm/format";
+import { PortalLeadsCard } from "@/components/portals/portal-leads-card";
 import { Card } from "@/components/ui/card";
 import type { DashboardSnapshot } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -67,6 +68,7 @@ export function DashboardShell({ snapshot }: { snapshot: DashboardSnapshot | nul
             })}
           </div>
           {!snapshot && <p role="status" className="mt-3 text-sm text-subtle">No se pudo cargar el resumen.</p>}
+          <div className="mt-6 empty:hidden"><PortalLeadsCard /></div>
         </section>
 
         <section aria-labelledby="agenda-title" className="min-w-0">

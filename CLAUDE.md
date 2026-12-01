@@ -69,7 +69,8 @@ Todo cambio de un agente externo lo revisa Claude Code antes de darlo por termin
 | 5 | Agenda de visitas personal de cada usuario, sincronizada con su propio Google Calendar, y recordatorios desde Google | Hecha |
 | 6 | Pulido mobile y de UX, roles y permisos finos, tests de punta a punta con Playwright | Hecha |
 | 7 | Asistente de AI dentro del CRM: consultas libres y cambios con confirmación del usuario | Hecha |
-| 8+ | A definir: hosting, despliegue y lo que surja de usar el asistente | Futuro |
+| 8 | Portales: publicar en Zonaprop y recibir sus consultas en el CRM (Argenprop preparado) | Hecha (falta probar con credenciales de Zonaprop) |
+| 9+ | A definir: hosting, despliegue y lo que surja de usar el asistente | Futuro |
 
 ## Decisiones tomadas
 

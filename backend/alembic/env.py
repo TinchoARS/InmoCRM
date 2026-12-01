@@ -9,6 +9,7 @@ from app.models.assistant import AssistantAction, AssistantConversation, Assista
 from app.models.client import Client
 from app.models.crm import Activity, Interest, Proposal, Visit  # noqa: F401
 from app.models.google_calendar import GoogleCalendarConnection  # noqa: F401
+from app.models.portal import PortalAccount, PortalLead, PortalPublication  # noqa: F401
 from app.models.property import Property
 from app.models.user import User
 

@@ -28,6 +28,7 @@ Contexto para agentes y convenciones: [`AGENTS.md`](AGENTS.md). Orquestación y 
 | 5 | Agenda personal con Google Calendar | Hecha (falta probar con una cuenta real de Google) |
 | 6 | Pulido mobile y UX, permisos finos, tests de punta a punta | Hecha |
 | 7 | Asistente de AI dentro del CRM: consulta libre y cambios con confirmación | Hecha |
+| 8 | Portales: publicar en Zonaprop y recibir sus consultas (Argenprop preparado) | Hecha (falta probar con credenciales de Zonaprop) |
 
 ## Levantar en local (Windows, sin Docker)
 
@@ -145,6 +146,25 @@ Cada usuario puede conectar su propio Google Calendar desde la Agenda: sus visit
 | `POST` | `/api/google-calendar/sync` | Reintenta copiar las próximas visitas |
 | `POST` | `/api/google-calendar/pull` | Trae al CRM las visitas que se movieron en Google Calendar (`{updated}`; 0 sin conexión) |
 | `DELETE` | `/api/google-calendar` | Desconecta: borra eventos futuros y revoca el permiso |
+
+### Portales (Zonaprop)
+
+Desde el detalle de una propiedad se publica, actualiza y despublica el aviso en Zonaprop; las consultas que llegan por el portal crean el cliente, lo marcan como interesado y quedan en el historial. Configuración (admin, menú "Portales"), requisitos para publicar y variables: [`docs/zonaprop.md`](docs/zonaprop.md). Sin `ZONAPROP_CLIENT_ID` y `ZONAPROP_CLIENT_SECRET` queda apagado.
+
+| Método | Ruta | Qué hace |
+|---|---|---|
+| `GET` | `/api/portals/zonaprop` | Cuenta de la inmobiliaria en Zonaprop y si está autorizada |
+| `PUT` | `/api/portals/zonaprop` | Datos de la cuenta (admin) |
+| `POST` | `/api/portals/zonaprop/verify` | Pregunta a Zonaprop si la inmobiliaria autorizó al CRM (admin) |
+| `GET` | `/api/portals/zonaprop/options` | Planes (con avisos disponibles) y tipos de propiedad |
+| `GET` | `/api/portals/zonaprop/locations` | Árbol de ubicaciones (`?parent_id`) y `/locations/at?lat&lng` |
+| `POST` | `/api/portals/zonaprop/leads/sync` | Trae las consultas nuevas (`{imported}`; como mucho cada 2 min salvo `?force=true`) |
+| `GET` | `/api/portals/leads` | Últimas consultas de portales de los clientes que veo |
+| `GET` | `/api/properties/{id}/portals` | Estado del aviso, lo que falta para publicar y sugerencias |
+| `PUT` | `/api/properties/{id}/portals/zonaprop` | Publica o actualiza el aviso |
+| `DELETE` | `/api/properties/{id}/portals/zonaprop` | Despublica |
+| `POST` | `/api/properties/{id}/portals/zonaprop/refresh` | Consulta a Zonaprop cómo quedó el aviso |
+| `POST` | `/api/portal-hooks/zonaprop/callback` | Público: consultas al instante, validado con `ZONAPROP_CALLBACK_SECRET` |
 
 ### Permisos
 

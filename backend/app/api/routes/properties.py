@@ -24,6 +24,7 @@ from app.schemas.property import (
     PropertySummary,
     PropertyType,
     PropertyUpdate,
+    coordinates_error,
     status_error,
 )
 from app.services.client_access import can_see
@@ -32,6 +33,8 @@ from app.services.crm import client_name, log_activity, money_text
 from app.services.images import ImageProcessingError, process_image
 from app.models.crm import Visit
 from app.services.google_calendar import GoogleApi, get_google_api, remove_events_where
+from app.services.portals import zonaprop as zp
+from app.services.portals.zonaprop_api import PortalError, ZonapropApi, get_zonaprop_api
 from app.services.storage import Storage, get_storage
 
 logger = logging.getLogger(__name__)
@@ -258,9 +261,19 @@ def update_property(
             detail=[{"loc": ["body", "status"], "msg": message, "type": "value_error"}],
         )
 
+    latitude = changes.get("latitude", item.latitude)
+    longitude = changes.get("longitude", item.longitude)
+    if message := coordinates_error(latitude, longitude):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=[{"loc": ["body", "latitude"], "msg": message, "type": "value_error"}],
+        )
+
     summary = _property_changes(item, changes)
     for field, value in changes.items():
         setattr(item, field, value)
+    if changes:
+        zp.mark_outdated(db, item.id)
     if summary:
         log_activity(
             db,
@@ -274,15 +287,42 @@ def update_property(
     return _property_read(item, storage, current_user)
 
 
+def _unpublish_before_delete(db: Session, api: ZonapropApi, item: Property) -> None:
+    """Un aviso que queda online sin propiedad no se podría bajar desde el CRM: se baja antes."""
+    publication = zp.get_publication(db, item.id)
+    if publication is None or publication.status == "offline":
+        return
+    account = zp.get_account(db)
+    if account is None or not settings.zonaprop_enabled:
+        if publication.status in zp.LIVE_STATUSES:
+            # Sin credenciales no se puede bajar, y borrando se perdería el registro del aviso.
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="La propiedad tiene un aviso en Zonaprop y la integración no está configurada: "
+                       "no se puede despublicar. Configurala y despublicá el aviso antes de eliminarla.",
+            )
+        return
+    try:
+        zp.unpublish(api, publication, account)
+    except PortalError as exc:
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"No se pudo despublicar de Zonaprop antes de eliminarla: {exc}",
+        ) from exc
+
+
 @router.delete("/{property_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_property(
     property_id: int,
     db: Session = Depends(db_session),
     storage: Storage = Depends(get_storage),
     google: GoogleApi = Depends(get_google_api),
+    zonaprop: ZonapropApi = Depends(get_zonaprop_api),
     admin: User = Depends(require_admin),
 ) -> None:
     item = _get_property_or_404(db, property_id)
+    _unpublish_before_delete(db, zonaprop, item)
     keys = [key for image in item.images for key in image.storage_keys()]
     remove_events_where(db, google, Visit.property_id == item.id)
     log_activity(
@@ -373,6 +413,7 @@ def upload_images(
                     height=result.height,
                 )
             )
+        zp.mark_outdated(db, item.id)
         db.commit()
     except Exception:
         db.rollback()
@@ -402,6 +443,7 @@ def reorder_images(
 
     for position, image_id in enumerate(payload.image_ids):
         by_id[image_id].position = position
+    zp.mark_outdated(db, item.id)
     db.commit()
     db.refresh(item)
     return [_image_read(image, storage) for image in item.images]
@@ -422,6 +464,7 @@ def set_cover_image(
     ordered = sorted(item.images, key=lambda image: (image.id != image_id, image.position))
     for position, image in enumerate(ordered):
         image.position = position
+    zp.mark_outdated(db, item.id)
     db.commit()
     db.refresh(item)
     return [_image_read(image, storage) for image in item.images]
@@ -444,5 +487,6 @@ def delete_image(
     item.images.remove(image)
     for position, remaining in enumerate(item.images):
         remaining.position = position
+    zp.mark_outdated(db, item.id)
     db.commit()
     _delete_files(storage, keys)

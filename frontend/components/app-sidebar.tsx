@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Building2, CalendarDays, History, LayoutGrid, LogOut, Menu, ShieldCheck, Sparkles, UsersRound, X } from "lucide-react";
+import { Building2, CalendarDays, Globe, History, LayoutGrid, LogOut, Menu, ShieldCheck, Sparkles, UsersRound, X } from "lucide-react";
 import { signOut } from "next-auth/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -27,6 +27,7 @@ export function AppSidebar() {
   const navItems = isAdmin ? [
     ...NAV_ITEMS,
     { label: "Usuarios", href: "/dashboard/usuarios", icon: ShieldCheck },
+    { label: "Portales", href: "/dashboard/portales", icon: Globe },
     { label: "Actividad", href: "/dashboard/actividad", icon: History }
   ] : NAV_ITEMS;
   const initials = name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join("").toUpperCase();

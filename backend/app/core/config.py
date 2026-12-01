@@ -58,6 +58,20 @@ class Settings(BaseSettings):
     # Para el link "Ver en el CRM" dentro de cada evento.
     frontend_url: str = "http://localhost:3000"
 
+    # Zonaprop (API "Open" de Grupo QuintoAndar / Navent). Sin credenciales la integración queda
+    # apagada. Las credenciales de integrador se piden a integracion@ar.quintoandar.com.
+    zonaprop_client_id: str | None = None
+    zonaprop_client_secret: str | None = None
+    zonaprop_environment: Literal["sandbox", "production"] = "sandbox"
+    # Código de integrador que da soporte de Zonaprop: arma el botón "Login" que asocia la inmobiliaria.
+    zonaprop_integrator: str | None = None
+    # Valor del encabezado Authorization que Zonaprop manda en cada callback (secreto compartido).
+    zonaprop_callback_secret: str | None = None
+    zonaprop_user_agent: str = "InmoCRM/1.0"
+    # Base pública (https) desde donde los portales descargan las fotos cuando MEDIA_BASE_URL es
+    # relativa. Vacío: FRONTEND_URL. Con R2, MEDIA_BASE_URL ya es pública y esto no se usa.
+    public_media_base_url: str | None = None
+
     # Asistente de AI. Sin proveedor configurado queda apagado y el resto del CRM funciona igual.
     # "anthropic": API de Claude (SDK oficial). "openai": cualquier API compatible con OpenAI
     # Chat Completions (OpenAI, Gemini, DeepSeek, Mistral, OpenRouter, Ollama) vía ASSISTANT_BASE_URL.
@@ -78,6 +92,10 @@ class Settings(BaseSettings):
     @property
     def google_enabled(self) -> bool:
         return bool(self.google_client_id and self.google_client_secret)
+
+    @property
+    def zonaprop_enabled(self) -> bool:
+        return bool(self.zonaprop_client_id and self.zonaprop_client_secret)
 
     @property
     def assistant_enabled(self) -> bool:

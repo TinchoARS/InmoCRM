@@ -70,7 +70,15 @@ const screens: Screen[] = [
     open: async page => {
       const property = await createProperty(page.request, uniqueName("Ficha propiedad mobile"));
       await page.goto(`/dashboard/propiedades/${property.id}`);
+      await expect(page.getByRole("heading", { name: "Portales", exact: true })).toBeVisible();
       return page.getByRole("heading", { name: property.address, exact: true, level: 1 });
+    }
+  },
+  {
+    name: "portales",
+    open: async page => {
+      await page.goto("/dashboard/portales");
+      return page.getByRole("heading", { name: "Asociación con Zonaprop", exact: true });
     }
   },
   {

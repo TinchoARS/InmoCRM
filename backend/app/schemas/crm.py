@@ -35,6 +35,8 @@ AutoActivityKind = Literal[
     "propiedad_creada",
     "propiedad_actualizada",
     "propiedad_eliminada",
+    "publicacion_portal",
+    "consulta_portal",
 ]
 ActivityKind = ManualActivityKind | AutoActivityKind
 MANUAL_ACTIVITY_KINDS: tuple[str, ...] = ManualActivityKind.__args__  # type: ignore[attr-defined]

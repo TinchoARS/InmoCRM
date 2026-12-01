@@ -45,11 +45,12 @@ test.describe("permisos del empleado", () => {
     await expect(page.getByRole("button", { name: "Elegir fotos" })).toBeVisible();
   });
 
-  test("el menú del empleado omite Usuarios y Actividad", async ({ page }, testInfo) => {
+  test("el menú del empleado omite Usuarios, Actividad y Portales", async ({ page }, testInfo) => {
     await page.goto("/dashboard");
     const menu = await openMenu(page, testInfo.project.name);
     await expect(menu.getByRole("link", { name: "Usuarios", exact: true })).toHaveCount(0);
     await expect(menu.getByRole("link", { name: "Actividad", exact: true })).toHaveCount(0);
+    await expect(menu.getByRole("link", { name: "Portales", exact: true })).toHaveCount(0);
   });
 });
 

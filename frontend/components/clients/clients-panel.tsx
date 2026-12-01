@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronDown, ChevronLeft, ChevronRight, Mail, MessageCircle, Pencil, Phone, Plus, Search, Trash2 } from "lucide-react";
 import { useCurrentUser } from "@/components/current-user";
@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { createClient, deleteClient, fetchClients, updateClient } from "@/lib/clients-api";
 import { ApiError } from "@/lib/http";
+import { syncZonapropLeads } from "@/lib/portals-api";
 import {
   CLIENT_SOURCE_LABELS,
   CLIENT_STATUS_LABELS,
@@ -128,6 +129,16 @@ export function ClientsPanel() {
   const [attempt, setAttempt] = useState(0);
   const [formClient, setFormClient] = useState<Client | null>();
   const [deletingClient, setDeletingClient] = useState<Client | null>(null);
+  const leadSync = useRef<ReturnType<typeof syncZonapropLeads> | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    leadSync.current ??= syncZonapropLeads();
+    void leadSync.current.then(({ imported }) => {
+      if (active && imported > 0) setAttempt(current => current + 1);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {

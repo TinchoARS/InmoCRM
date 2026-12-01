@@ -188,7 +188,9 @@ export type AutoActivityKind =
   | "cliente_eliminado"
   | "propiedad_creada"
   | "propiedad_actualizada"
-  | "propiedad_eliminada";
+  | "propiedad_eliminada"
+  | "publicacion_portal"
+  | "consulta_portal";
 export type ActivityKind = ManualActivityKind | AutoActivityKind;
 
 export const MANUAL_ACTIVITY_LABELS: Record<ManualActivityKind, string> = {
@@ -218,7 +220,9 @@ export const ACTIVITY_KIND_LABELS: Record<ActivityKind, string> = {
   cliente_eliminado: "Cliente",
   propiedad_creada: "Propiedad",
   propiedad_actualizada: "Propiedad",
-  propiedad_eliminada: "Propiedad"
+  propiedad_eliminada: "Propiedad",
+  publicacion_portal: "Publicación en portal",
+  consulta_portal: "Consulta de portal"
 };
 
 export type Activity = {

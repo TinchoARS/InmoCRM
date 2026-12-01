@@ -23,7 +23,18 @@ class Property(Base):
     currency: Mapped[str] = mapped_column(String(10), nullable=False, default="USD")
     bedrooms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     bathrooms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Superficie total; la cubierta va aparte.
     area_m2: Mapped[float | None] = mapped_column(Float, nullable=True)
+    covered_area_m2: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Ambientes (como se cuentan en Argentina: living y dormitorios, sin baños ni cocina).
+    rooms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    garages: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Antigüedad en años; 0 = a estrenar.
+    age_years: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Expensas mensuales, en pesos.
+    expenses: Mapped[float | None] = mapped_column(Float, nullable=True)
+    latitude: Mapped[float | None] = mapped_column(Float, nullable=True)
+    longitude: Mapped[float | None] = mapped_column(Float, nullable=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Quién cargó la propiedad. Si se borra el usuario queda en null (la propiedad no se pierde).
     created_by_id: Mapped[int | None] = mapped_column(
